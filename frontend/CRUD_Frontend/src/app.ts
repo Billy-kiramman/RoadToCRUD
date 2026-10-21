@@ -300,4 +300,4 @@ btnGuardar.addEventListener("click", async () => {
 });
 
 
-buscar();
+buscar();// prueba github
