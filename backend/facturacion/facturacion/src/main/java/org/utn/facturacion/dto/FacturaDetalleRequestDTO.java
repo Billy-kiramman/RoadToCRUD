@@ -12,6 +12,7 @@ public class FacturaDetalleRequestDTO {
     @NotNull(message = "El articulo es obligatorio")
     private Long articuloId;
 
+    @NotNull(message = "La cantidad debe ser obligatoria")
     @Min(value = 1, message = "La cantidad debe ser mayor a cero")
     private Integer cantidad;
 }

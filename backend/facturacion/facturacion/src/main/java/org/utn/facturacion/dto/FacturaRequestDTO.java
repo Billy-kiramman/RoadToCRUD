@@ -1,5 +1,6 @@
 package org.utn.facturacion.dto;
 
+import jakarta.validation.Valid;
 import lombok.*;
 import jakarta.validation.constraints.*;
 import java.util.List;
@@ -9,6 +10,8 @@ import java.util.List;
 @AllArgsConstructor
 @NoArgsConstructor
 public class FacturaRequestDTO {
+
+    @NotNull(message = "El cliente es obligatorio")
     private Long clienteId;
 
     @NotNull(message = "La condicion IVA es obligatoria")
@@ -23,6 +26,7 @@ public class FacturaRequestDTO {
     private String observaciones;
 
     @NotEmpty(message = "Debe existir al menos un detalle")
+    @Valid
     private List<FacturaDetalleRequestDTO> detalles;
 
 
