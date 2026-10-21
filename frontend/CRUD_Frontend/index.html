@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Facturación</title>
+    <style>
+        body { font-family: sans-serif; margin: 20px; }
+        section { margin-bottom: 20px; }
+        input, select, button { margin: 2px; padding: 4px; }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { border: 1px solid #999; padding: 4px 8px; text-align: left; }
+        tr.anulada td { color: #888; text-decoration: line-through; }
+        tr.anulada td:last-child { text-decoration: none; }
+        #mensajes { padding: 8px; margin-bottom: 10px; display: none; }
+        #mensajes.error { display: block; background: #fdd; border: 1px solid #c00; color: #900; }
+        #mensajes.ok { display: block; background: #dfd; border: 1px solid #080; color: #060; }
+    </style>
+</head>
+
+<body>
+
+    <h1>Gestión de Facturas</h1>
+
+    <div id="mensajes"></div>
+
+    
+    <section>
+        <h2>1. Filtros de búsqueda</h2>
+
+        <label>Desde <input type="date" id="fechaDesde"></label>
+        <label>Hasta <input type="date" id="fechaHasta"></label>
+
+        <label>Estado
+            <select id="estado">
+                <option value="">Todos</option>
+                <option value="EMITIDA">Emitida</option>
+                <option value="ANULADA">Anulada</option>
+            </select>
+        </label>
+
+        <input type="number" id="montoMinimo" placeholder="Monto mínimo" min="0" step="0.01">
+
+        <button type="button" id="btnBuscar">Buscar</button>
+        <button type="button" id="btnLimpiar">Limpiar</button>
+    </section>
+
+    <hr>
+
+    
+    <section>
+        <h2>2. Nueva factura</h2>
+
+        <input type="number" id="clienteId" placeholder="Cliente ID (opcional)" min="1">
+        <input type="number" id="condicionIvaId" placeholder="Condición IVA ID" min="1">
+        <input type="number" id="puntoVentaId" placeholder="Punto de venta ID" min="1">
+        <input type="number" id="tipoMonedaId" placeholder="Tipo de moneda ID" min="1">
+        <input type="text" id="observaciones" placeholder="Observaciones">
+
+        <h3>Renglones</h3>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Artículo ID</th>
+                    <th>Cantidad</th>
+                    <th>Acción</th>
+                </tr>
+            </thead>
+            <tbody id="tablaItems"></tbody>
+        </table>
+
+        <button type="button" id="btnAgregarItem">Agregar renglón</button>
+        <br><br>
+        <button type="button" id="btnGuardarFactura">Guardar factura</button>
+    </section>
+
+    <hr>
+
+    
+    <section>
+        <h2>3. Listado de comprobantes</h2>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Número</th>
+                    <th>Fecha</th>
+                    <th>Cliente</th>
+                    <th>IVA</th>
+                    <th>Punto de venta</th>
+                    <th>Total</th>
+                    <th>Ítems</th>
+                    <th>Estado</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody id="tablaFacturas"></tbody>
+        </table>
+    </section>
+
+    <script type="module" src="./dist/app.js"></script>
+
+</body>
+
+</html>
