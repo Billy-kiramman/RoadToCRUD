@@ -1,0 +1,17 @@
+package org.utn.facturacion.dto;
+
+import lombok.*;
+import jakarta.validation.constraints.*;
+
+@Getter
+@Setter
+@AllArgsConstructor
+@NoArgsConstructor
+public class FacturaDetalleRequestDTO {
+
+    @NotNull(message = "El articulo es obligatorio")
+    private Long articuloId;
+
+    @Min(value = 1, message = "La cantidad debe ser mayor a cero")
+    private Integer cantidad;
+}
