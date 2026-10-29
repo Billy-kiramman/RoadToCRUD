@@ -16,6 +16,8 @@ public class FacturaVentaDetalle extends EntityId{
 
     @ManyToOne
     @JoinColumn(name = "factura_id", nullable = false)
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private FacturaVenta factura;
     @ManyToOne
     @JoinColumn(name = "articulo_id", nullable = false)

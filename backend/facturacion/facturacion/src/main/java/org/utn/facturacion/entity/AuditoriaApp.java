@@ -17,7 +17,7 @@ public abstract class AuditoriaApp extends EntityId {
     @Temporal(TemporalType.TIMESTAMP)
     protected Date fechaAlta;
 
-    @Column(name="fechabaja", nullable = false)
+    @Column(name="fechabaja")
     @Temporal(TemporalType.TIMESTAMP)
     protected Date fechaBaja;
 

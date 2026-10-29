@@ -64,6 +64,7 @@ public class FacturaVenta extends AuditoriaApp{
     private String observaciones;
 
     @OneToMany(mappedBy = "factura", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
     private List<FacturaVentaDetalle> detalles = new ArrayList<>();
 
     public void addDetalle(FacturaVentaDetalle detalle){

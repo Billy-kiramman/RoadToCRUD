@@ -3,17 +3,17 @@ package org.utn.facturacion.controller;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.utn.facturacion.dto.FacturaEstadoRequestDTO;
 import org.utn.facturacion.dto.FacturaReporteDTO;
 import org.utn.facturacion.dto.FacturaRequestDTO;
 import org.utn.facturacion.service.FacturaService;
 
+import java.net.URI;
 import java.util.Date;
 import java.util.List;
 
-@CrossOrigin(origins = {"http://localhost:5500", "http://127.0.0.1:5500"})
 @RestController
 @RequestMapping("/api/facturas")
 @RequiredArgsConstructor
@@ -28,18 +28,13 @@ public class FacturaRestController {
 
     @GetMapping("/filtradas")
     public List<FacturaReporteDTO> getFacturasFiltradas(
-            @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date fechaDesde,
-
-            @RequestParam(required = false)
-            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date fechaHasta,
-
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date fechaDesde,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) Date fechaHasta,
             @RequestParam(required = false) String estado,
             @RequestParam(required = false) Double montoMinimo
     ) {
         return facturaService.obtenerReporteFacturas(fechaDesde, fechaHasta, estado, montoMinimo);
     }
-
 
     @GetMapping("/{id}")
     public FacturaRequestDTO getFactura(@PathVariable Long id) {
@@ -49,7 +44,9 @@ public class FacturaRestController {
     @PostMapping
     public ResponseEntity<FacturaReporteDTO> crearFactura(@Valid @RequestBody FacturaRequestDTO dto) {
         FacturaReporteDTO reporte = facturaService.crearFactura(dto);
-        return ResponseEntity.status(HttpStatus.CREATED).body(reporte); // 201
+        return ResponseEntity
+                .created(URI.create("/api/facturas/" + reporte.getId()))   // 201 + header Location
+                .body(reporte);
     }
 
     @PutMapping("/{id}")
@@ -60,6 +57,13 @@ public class FacturaRestController {
         return ResponseEntity.ok(facturaService.actualizarFactura(id, dto)); // 200
     }
 
+    @PatchMapping("/{id}/estado")
+    public ResponseEntity<FacturaReporteDTO> cambiarEstado(
+            @PathVariable Long id,
+            @Valid @RequestBody FacturaEstadoRequestDTO dto
+    ) {
+        return ResponseEntity.ok(facturaService.cambiarEstado(id, dto)); // 200
+    }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> eliminarFactura(@PathVariable Long id) {

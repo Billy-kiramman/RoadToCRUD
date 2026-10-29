@@ -4,12 +4,17 @@ export interface FacturaDetalleRequestDTO {
 }
 
 export interface FacturaRequestDTO {
-    clienteId: number | null;
+    clienteId: number;
     condicionIvaId: number;
     puntoVentaId: number;
     tipoMonedaId: number;
-    observaciones: string;
+    observaciones?: string;
     detalles: FacturaDetalleRequestDTO[];
+}
+
+export interface FacturaEstadoRequestDTO {
+    estado: string;
+    observaciones?: string;
 }
 
 export interface FacturaReporteDTO {
@@ -29,4 +34,24 @@ export interface FacturaFiltrosDTO {
     fechaHasta?: string;
     estado?: string;
     montoMinimo?: number;
+}
+
+
+export interface OpcionDTO {
+    id: number;
+    descripcion: string;
+}
+
+export interface ArticuloOpcionDTO {
+    id: number;
+    codigo: string;
+    denominacion: string;
+    precioVenta: number;
+}
+
+
+export interface ErrorResponseDTO {
+    status: number;
+    message: string;
+    errores?: Record<string, string>;
 }
