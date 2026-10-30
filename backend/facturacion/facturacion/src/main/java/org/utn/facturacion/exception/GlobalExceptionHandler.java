@@ -1,47 +1,67 @@
 package org.utn.facturacion.exception;
 
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.utn.facturacion.dto.ApiError;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(ResourceNotFoundException.class)
-    public ResponseEntity<String> handleNotFound(ResourceNotFoundException ex) {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ex.getMessage());
+    public ResponseEntity<ApiError> handleNotFound(ResourceNotFoundException ex) {
+        return construir(HttpStatus.NOT_FOUND, ex.getMessage());
     }
-
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Map<String, String>> handleValidation(MethodArgumentNotValidException ex) {
+    public ResponseEntity<ApiError> handleValidation(MethodArgumentNotValidException ex) {
         Map<String, String> errores = new LinkedHashMap<>();
         ex.getBindingResult().getFieldErrors()
-                .forEach(e -> errores.put(e.getField(), e.getDefaultMessage()));
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errores);
+                .forEach(e -> errores.putIfAbsent(e.getField(), e.getDefaultMessage()));
+        return ResponseEntity.badRequest().body(new ApiError(400, "Hay datos inválidos", errores));
     }
 
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<String> handleJsonInvalido(HttpMessageNotReadableException ex) {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("El cuerpo de la petición es inválido");
+    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<ApiError> handleRequestInvalida(Exception ex) {
+        return construir(HttpStatus.BAD_REQUEST, "La petición es inválida: revisá el formato de los datos enviados");
     }
-
 
     @ExceptionHandler(IllegalStateException.class)
-    public ResponseEntity<String> handleIllegalState(IllegalStateException ex) {
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(ex.getMessage());
+    public ResponseEntity<ApiError> handleIllegalState(IllegalStateException ex) {
+        return construir(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiError> handleIntegridad(DataIntegrityViolationException ex) {
+        log.error("Violación de integridad de datos", ex);
+        return construir(HttpStatus.CONFLICT, "No se pudo guardar: los datos violan una restricción de la base de datos");
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<String> handleGeneral(Exception ex) {
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body("Error inesperado: " + ex.getMessage());
+    public ResponseEntity<ApiError> handleGeneral(Exception ex) {
+        // 404 de rutas inexistentes, 405, parámetros faltantes, etc. conservan su código HTTP
+        if (ex instanceof org.springframework.web.ErrorResponse errorResponse) {
+            HttpStatusCode status = errorResponse.getStatusCode();
+            String detalle = errorResponse.getBody().getDetail();
+            return ResponseEntity.status(status)
+                    .body(new ApiError(status.value(), detalle != null ? detalle : "Petición inválida", null));
+        }
+        log.error("Error inesperado", ex);
+        return construir(HttpStatus.INTERNAL_SERVER_ERROR, "Error interno del servidor. Revisá el log del backend.");
+    }
+
+    private ResponseEntity<ApiError> construir(HttpStatus status, String mensaje) {
+        return ResponseEntity.status(status).body(new ApiError(status.value(), mensaje, null));
     }
 }

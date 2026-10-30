@@ -16,19 +16,7 @@ public class FacturacionApplication {
 
 
 	}
-	@Bean
-	CommandLineRunner test(FacturaService facturaService){
-		return args -> {
 
-			facturaService.obtenerReporteFacturas()
-					.forEach(System.out::println);
-
-
-			facturaService.obtenerReporteFacturas(new Date(), null, null, null)
-					.forEach(System.out::println);
-
-		};
-	}
 }
 
 

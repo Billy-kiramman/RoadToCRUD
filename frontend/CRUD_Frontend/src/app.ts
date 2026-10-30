@@ -1,17 +1,31 @@
-import { FacturaService } from "./service/FacturaService.js";
+import { ApiError, FacturaService } from "./service/FacturaService.js";
 
 import type {
+    ArticuloOpcionDTO,
+    FacturaDetalleRequestDTO,
+    FacturaFiltrosDTO,
     FacturaReporteDTO,
     FacturaRequestDTO,
-    FacturaDetalleRequestDTO,
-    FacturaFiltrosDTO
+    OpcionDTO
 } from "./models/factura.dto.js";
 
+const IVA = 0.21; 
 const service = new FacturaService();
+const formatoNumero = new Intl.NumberFormat("es-AR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+});
+
+interface Renglon {
+    articuloId: number | null;
+    cantidad: number;
+}
 
 
-let detalles: FacturaDetalleRequestDTO[] = [];
-let ultimaBusqueda = 0; // para ignorar respuestas viejas
+let renglones: Renglon[] = [];
+let articulos: ArticuloOpcionDTO[] = [];
+let ultimaBusqueda = 0;                       
+let facturaResaltadaId: number | null = null; 
 
 
 function el<T extends HTMLElement>(id: string): T {
@@ -22,103 +36,199 @@ function el<T extends HTMLElement>(id: string): T {
     return elemento as T;
 }
 
+const formFiltros = el<HTMLFormElement>("formFiltros");
 const inFechaDesde = el<HTMLInputElement>("fechaDesde");
 const inFechaHasta = el<HTMLInputElement>("fechaHasta");
 const selEstado = el<HTMLSelectElement>("estado");
 const inMontoMinimo = el<HTMLInputElement>("montoMinimo");
 
-const inClienteId = el<HTMLInputElement>("clienteId");
-const inCondicionIvaId = el<HTMLInputElement>("condicionIvaId");
-const inPuntoVentaId = el<HTMLInputElement>("puntoVentaId");
-const inTipoMonedaId = el<HTMLInputElement>("tipoMonedaId");
+const formFactura = el<HTMLFormElement>("formFactura");
+const selCliente = el<HTMLSelectElement>("clienteId");
+const selCondicionIva = el<HTMLSelectElement>("condicionIvaId");
+const selPuntoVenta = el<HTMLSelectElement>("puntoVentaId");
+const selTipoMoneda = el<HTMLSelectElement>("tipoMonedaId");
 const inObservaciones = el<HTMLInputElement>("observaciones");
+const spanNeto = el<HTMLSpanElement>("totalNeto");
+const spanIva = el<HTMLSpanElement>("totalIva");
+const spanTotal = el<HTMLElement>("totalGeneral");
+const btnGuardar = el<HTMLButtonElement>("btnGuardarFactura");
 
 const tbodyItems = el<HTMLTableSectionElement>("tablaItems");
 const tbodyFacturas = el<HTMLTableSectionElement>("tablaFacturas");
+const resumen = el<HTMLElement>("resumenListado");
 const divMensajes = el<HTMLDivElement>("mensajes");
-const btnGuardar = el<HTMLButtonElement>("btnGuardarFactura");
 
 
-function mostrarMensaje(texto: string, tipo: "ok" | "error"): void {
-    divMensajes.textContent = texto;
-    divMensajes.className = tipo;
-}
+let temporizadorMensaje: number | undefined;
 
 function limpiarMensaje(): void {
+    window.clearTimeout(temporizadorMensaje);
     divMensajes.textContent = "";
     divMensajes.className = "";
 }
 
+function mostrarMensaje(texto: string, tipo: "ok" | "error"): void {
+    window.clearTimeout(temporizadorMensaje);
+    divMensajes.textContent = texto;
+    divMensajes.className = tipo;
+    if (tipo === "ok") {
+        temporizadorMensaje = window.setTimeout(limpiarMensaje, 6000);
+    }
+}
+
 function mensajeDeError(error: unknown): string {
+    if (error instanceof ApiError && error.errores) {
+        return `${error.message}: ${Object.values(error.errores).join(". ")}`;
+    }
     return error instanceof Error ? error.message : "Error desconocido";
 }
 
+
 function celda(texto: string): HTMLTableCellElement {
     const td = document.createElement("td");
-    td.textContent = texto; // textContent evita XSS
+    td.textContent = texto; 
     return td;
 }
 
+function celdaEstado(estado: string): HTMLTableCellElement {
+    const td = document.createElement("td");
+    const badge = document.createElement("span");
+    badge.className = `badge ${estado.toLowerCase()}`;
+    badge.textContent = estado;
+    td.appendChild(badge);
+    return td;
+}
 
-function renderItems(): void {
+function autoseleccionarUnica(select: HTMLSelectElement): void {
+    
+    if (select.options.length === 2) select.selectedIndex = 1;
+}
+
+function llenarSelect(select: HTMLSelectElement, opciones: OpcionDTO[], placeholder: string): void {
+    select.replaceChildren(new Option(placeholder, ""));
+    opciones.forEach((o) => select.add(new Option(o.descripcion, String(o.id))));
+    autoseleccionarUnica(select);
+}
+
+
+function textoArticulo(a: ArticuloOpcionDTO): string {
+    return `${a.codigo} - ${a.denominacion} ($ ${formatoNumero.format(a.precioVenta)})`;
+}
+
+function netoRenglon(r: Renglon): number {
+    const articulo = articulos.find((a) => a.id === r.articuloId);
+    return articulo ? articulo.precioVenta * (r.cantidad || 0) : 0;
+}
+
+function actualizarTotales(): void {
+    const neto = renglones.reduce((acc, r) => acc + netoRenglon(r), 0);
+    spanNeto.textContent = formatoNumero.format(neto);
+    spanIva.textContent = formatoNumero.format(neto * IVA);
+    spanTotal.textContent = formatoNumero.format(neto * (1 + IVA));
+}
+
+function renderRenglones(): void {
     tbodyItems.replaceChildren();
 
-    detalles.forEach((detalle, indice) => {
+    if (renglones.length === 0) {
+        const tr = document.createElement("tr");
+        const td = celda("Todavía no agregaste artículos. Usá el botón “+ Agregar artículo”.");
+        td.colSpan = 4;
+        tr.appendChild(td);
+        tbodyItems.appendChild(tr);
+        actualizarTotales();
+        return;
+    }
+
+    renglones.forEach((renglon) => {
         const tr = document.createElement("tr");
 
-        const tdArticulo = document.createElement("td");
-        const inArticulo = document.createElement("input");
-        inArticulo.type = "number";
-        inArticulo.min = "1";
-        inArticulo.value = detalle.articuloId > 0 ? String(detalle.articuloId) : "";
-        inArticulo.addEventListener("input", () => {
-            detalles[indice].articuloId = Number(inArticulo.value);
-        });
-        tdArticulo.appendChild(inArticulo);
+        const select = document.createElement("select");
+        select.required = true;
+        select.append(new Option("Seleccioná un artículo", ""));
+        articulos.forEach((a) => select.append(new Option(textoArticulo(a), String(a.id))));
+        select.value = renglon.articuloId === null ? "" : String(renglon.articuloId);
 
-        const tdCantidad = document.createElement("td");
         const inCantidad = document.createElement("input");
         inCantidad.type = "number";
         inCantidad.min = "1";
-        inCantidad.value = String(detalle.cantidad);
-        inCantidad.addEventListener("input", () => {
-            detalles[indice].cantidad = Number(inCantidad.value);
-        });
-        tdCantidad.appendChild(inCantidad);
+        inCantidad.step = "1";
+        inCantidad.required = true;
+        inCantidad.value = String(renglon.cantidad);
 
-        const tdAccion = document.createElement("td");
+        const tdSubtotal = celda("");
+        tdSubtotal.classList.add("num");
+        const pintarSubtotal = (): void => {
+            tdSubtotal.textContent = formatoNumero.format(netoRenglon(renglon));
+        };
+        pintarSubtotal();
+
+        
+        select.addEventListener("change", () => {
+            renglon.articuloId = select.value === "" ? null : Number(select.value);
+            pintarSubtotal();
+            actualizarTotales();
+        });
+        inCantidad.addEventListener("input", () => {
+            renglon.cantidad = Number(inCantidad.value);
+            pintarSubtotal();
+            actualizarTotales();
+        });
+
         const btnQuitar = document.createElement("button");
         btnQuitar.type = "button";
+        btnQuitar.className = "secundario";
         btnQuitar.textContent = "Quitar";
-        btnQuitar.dataset.indice = String(indice);
-        btnQuitar.classList.add("btn-quitar");
+        btnQuitar.addEventListener("click", () => {
+            renglones.splice(renglones.indexOf(renglon), 1);
+            renderRenglones();
+        });
+
+        const tdArticulo = document.createElement("td");
+        tdArticulo.appendChild(select);
+        const tdCantidad = document.createElement("td");
+        tdCantidad.appendChild(inCantidad);
+        const tdAccion = document.createElement("td");
         tdAccion.appendChild(btnQuitar);
 
-        tr.append(tdArticulo, tdCantidad, tdAccion);
+        tr.append(tdArticulo, tdCantidad, tdSubtotal, tdAccion);
         tbodyItems.appendChild(tr);
     });
+
+    actualizarTotales();
 }
 
-tbodyItems.addEventListener("click", (e) => {
-    const target = e.target as HTMLElement;
-    if (!target.classList.contains("btn-quitar")) return;
+function agregarRenglon(enfocar = false): void {
+    renglones.push({ articuloId: null, cantidad: 1 });
+    renderRenglones();
+    if (enfocar) {
+        tbodyItems.querySelector<HTMLSelectElement>("tr:last-child select")?.focus();
+    }
+}
 
-    detalles.splice(Number(target.dataset.indice), 1);
-    renderItems();
-});
+el<HTMLButtonElement>("btnAgregarItem").addEventListener("click", () => agregarRenglon(true));
 
-el<HTMLButtonElement>("btnAgregarItem").addEventListener("click", () => {
-    detalles.push({ articuloId: 0, cantidad: 1 });
-    renderItems();
-});
+
+function agruparDetalles(): FacturaDetalleRequestDTO[] {
+    const acumulado = new Map<number, number>();
+    for (const r of renglones) {
+        if (r.articuloId === null) continue;
+        acumulado.set(r.articuloId, (acumulado.get(r.articuloId) ?? 0) + r.cantidad);
+    }
+    return Array.from(acumulado, ([articuloId, cantidad]) => ({ articuloId, cantidad }));
+}
 
 
 function renderFacturas(lista: FacturaReporteDTO[]): void {
     tbodyFacturas.replaceChildren();
 
+    resumen.textContent = lista.length === 1
+        ? "1 comprobante encontrado"
+        : `${lista.length} comprobantes encontrados`;
+
     if (lista.length === 0) {
         const tr = document.createElement("tr");
-        const td = celda("No se encontraron facturas");
+        const td = celda("No se encontraron facturas con esos filtros");
         td.colSpan = 9;
         tr.appendChild(td);
         tbodyFacturas.appendChild(tr);
@@ -129,38 +239,56 @@ function renderFacturas(lista: FacturaReporteDTO[]): void {
         const tr = document.createElement("tr");
         const anulada = factura.estado === "ANULADA";
         if (anulada) tr.classList.add("anulada");
+        if (factura.id === facturaResaltadaId) tr.classList.add("nueva");
+
+        const tdTotal = celda(formatoNumero.format(factura.importeTotal));
+        tdTotal.classList.add("num");
+        const tdItems = celda(String(factura.cantidadItems));
+        tdItems.classList.add("num");
 
         tr.append(
             celda(String(factura.numeroFactura)),
             celda(factura.fechaEmision),
-            celda(factura.clienteDenominacion ?? ""),
+            celda(factura.clienteDenominacion),
             celda(factura.condicionIva),
             celda(factura.puntoVentaDescripcion),
-            celda(factura.importeTotal.toFixed(2)),
-            celda(String(factura.cantidadItems)),
-            celda(factura.estado)
+            tdTotal,
+            tdItems,
+            celdaEstado(factura.estado)
         );
-
-        const tdAcciones = document.createElement("td");
 
         const btnAnular = document.createElement("button");
         btnAnular.type = "button";
+        btnAnular.className = "secundario";
         btnAnular.textContent = "Anular";
         btnAnular.dataset.id = String(factura.id);
         btnAnular.dataset.accion = "anular";
         btnAnular.disabled = anulada;
+        btnAnular.title = anulada ? "La factura ya está anulada" : "Deja la factura sin efecto y conserva el registro";
 
         const btnEliminar = document.createElement("button");
         btnEliminar.type = "button";
+        btnEliminar.className = "peligro";
         btnEliminar.textContent = "Eliminar";
         btnEliminar.dataset.id = String(factura.id);
         btnEliminar.dataset.accion = "eliminar";
+        btnEliminar.title = "Borra la factura definitivamente";
 
-        tdAcciones.append(btnAnular, btnEliminar);
+        const tdAcciones = document.createElement("td");
+        const contenedor = document.createElement("div");
+        contenedor.className = "acciones";
+        contenedor.append(btnAnular, btnEliminar);
+        tdAcciones.appendChild(contenedor);
         tr.appendChild(tdAcciones);
 
         tbodyFacturas.appendChild(tr);
     });
+
+    const nueva = tbodyFacturas.querySelector("tr.nueva");
+    if (nueva) {
+        nueva.scrollIntoView({ behavior: "smooth", block: "center" });
+        facturaResaltadaId = null;
+    }
 }
 
 
@@ -176,71 +304,75 @@ function leerFiltros(): FacturaFiltrosDTO {
 }
 
 async function buscar(): Promise<void> {
+    if (inFechaDesde.value && inFechaHasta.value && inFechaDesde.value > inFechaHasta.value) {
+        mostrarMensaje("La fecha “Desde” no puede ser posterior a “Hasta”", "error");
+        return;
+    }
+
     const numero = ++ultimaBusqueda;
+    resumen.textContent = "Cargando...";
+
     try {
         const facturas = await service.obtenerFacturas(leerFiltros());
-        if (numero !== ultimaBusqueda) return; // llegó una búsqueda más nueva
+        if (numero !== ultimaBusqueda) return; 
         renderFacturas(facturas);
     } catch (error) {
         if (numero !== ultimaBusqueda) return;
+        resumen.textContent = "No se pudo cargar el listado";
         mostrarMensaje(mensajeDeError(error), "error");
     }
 }
 
+formFiltros.addEventListener("submit", (e) => {
+    e.preventDefault();
+    limpiarMensaje();
+    void buscar();
+});
 
 [inFechaDesde, inFechaHasta, selEstado].forEach((campo) => {
     campo.addEventListener("change", () => {
         limpiarMensaje();
-        buscar();
+        void buscar();
     });
 });
-
 
 let temporizadorMonto: number | undefined;
 inMontoMinimo.addEventListener("input", () => {
     window.clearTimeout(temporizadorMonto);
     temporizadorMonto = window.setTimeout(() => {
         limpiarMensaje();
-        buscar();
+        void buscar();
     }, 500);
 });
 
-el<HTMLButtonElement>("btnBuscar").addEventListener("click", () => {
-    limpiarMensaje();
-    buscar();
-});
-
 el<HTMLButtonElement>("btnLimpiar").addEventListener("click", () => {
-    inFechaDesde.value = "";
-    inFechaHasta.value = "";
-    selEstado.value = "";
-    inMontoMinimo.value = "";
+    formFiltros.reset();
     limpiarMensaje();
-    buscar();
+    void buscar();
 });
 
 
 tbodyFacturas.addEventListener("click", async (e) => {
-    const target = e.target as HTMLElement;
+    const target = e.target;
     if (!(target instanceof HTMLButtonElement)) return;
 
     const accion = target.dataset.accion;
     const id = Number(target.dataset.id);
-    if (!accion || isNaN(id)) return;
+    if (!accion || Number.isNaN(id)) return;
 
     try {
         if (accion === "anular") {
-            if (!confirm("¿Seguro que querés anular esta factura?")) return;
+            if (!confirm("¿Anular esta factura?\n\nQuedará registrada con estado ANULADA.")) return;
             target.disabled = true;
-            await service.actualizarEstado(id, "ANULADA");
-            mostrarMensaje("Factura anulada correctamente", "ok");
+            const anulada = await service.actualizarEstado(id, "ANULADA");
+            mostrarMensaje(`Factura Nº ${anulada.numeroFactura} anulada correctamente`, "ok");
         } else if (accion === "eliminar") {
-            if (!confirm("¿Seguro que querés eliminar esta factura?")) return;
+            if (!confirm("¿Eliminar esta factura DEFINITIVAMENTE?\n\nEsta acción no se puede deshacer. Si solo querés dejarla sin efecto, usá “Anular”.")) return;
             target.disabled = true;
             await service.eliminarFactura(id);
-            mostrarMensaje("Factura eliminada correctamente", "ok");
+            mostrarMensaje("Factura eliminada definitivamente", "ok");
         }
-        await buscar(); // el listado se actualiza al instante
+        await buscar();
     } catch (error) {
         target.disabled = false;
         mostrarMensaje(mensajeDeError(error), "error");
@@ -248,56 +380,78 @@ tbodyFacturas.addEventListener("click", async (e) => {
 });
 
 
-function limpiarFormularioAlta(): void {
-    inClienteId.value = "";
-    inCondicionIvaId.value = "";
-    inPuntoVentaId.value = "";
-    inTipoMonedaId.value = "";
-    inObservaciones.value = "";
-    detalles = [];
-    renderItems();
+function reiniciarFormularioAlta(): void {
+    formFactura.reset();
+    [selCliente, selCondicionIva, selPuntoVenta, selTipoMoneda].forEach(autoseleccionarUnica);
+    renglones = [];
+    agregarRenglon();
 }
 
-btnGuardar.addEventListener("click", async () => {
+formFactura.addEventListener("submit", async (e) => {
+    e.preventDefault(); 
+    limpiarMensaje();
+
+    const detalles = agruparDetalles();
     if (detalles.length === 0) {
-        mostrarMensaje("La factura debe tener al menos un renglón", "error");
-        return;
-    }
-
-    const renglonInvalido = detalles.some(
-        (d) => !(d.articuloId > 0) || !(d.cantidad > 0)
-    );
-    if (renglonInvalido) {
-        mostrarMensaje("Cada renglón necesita un artículo y una cantidad mayores a 0", "error");
-        return;
-    }
-
-    if (!inCondicionIvaId.value || !inPuntoVentaId.value || !inTipoMonedaId.value) {
-        mostrarMensaje("Completá condición IVA, punto de venta y tipo de moneda", "error");
+        mostrarMensaje("Agregá al menos un artículo a la factura", "error");
         return;
     }
 
     const request: FacturaRequestDTO = {
-        clienteId: inClienteId.value ? Number(inClienteId.value) : null,
-        condicionIvaId: Number(inCondicionIvaId.value),
-        puntoVentaId: Number(inPuntoVentaId.value),
-        tipoMonedaId: Number(inTipoMonedaId.value),
-        observaciones: inObservaciones.value,
-        detalles: detalles
+        clienteId: Number(selCliente.value),
+        condicionIvaId: Number(selCondicionIva.value),
+        puntoVentaId: Number(selPuntoVenta.value),
+        tipoMonedaId: Number(selTipoMoneda.value),
+        observaciones: inObservaciones.value.trim(),
+        detalles
     };
 
     btnGuardar.disabled = true;
+    btnGuardar.textContent = "Guardando...";
+
     try {
-        await service.crearFactura(request);
-        limpiarFormularioAlta();
-        mostrarMensaje("Factura creada correctamente", "ok");
-        await buscar(); // aparece en el listado al instante
+        const creada = await service.crearFactura(request);
+
+        reiniciarFormularioAlta();
+        formFiltros.reset(); 
+        facturaResaltadaId = creada.id;
+
+        mostrarMensaje(
+            `Factura Nº ${creada.numeroFactura} creada correctamente (total $ ${formatoNumero.format(creada.importeTotal)})`,
+            "ok"
+        );
+        await buscar();
     } catch (error) {
         mostrarMensaje(mensajeDeError(error), "error");
     } finally {
         btnGuardar.disabled = false;
+        btnGuardar.textContent = "Guardar factura";
     }
 });
 
 
-buscar();// prueba github
+async function iniciar(): Promise<void> {
+    void buscar();
+
+    try {
+        const [clientes, condiciones, puntos, monedas, listaArticulos] = await Promise.all([
+            service.obtenerClientes(),
+            service.obtenerCondicionesIva(),
+            service.obtenerPuntosVenta(),
+            service.obtenerTiposMoneda(),
+            service.obtenerArticulos()
+        ]);
+
+        llenarSelect(selCliente, clientes, "Seleccioná un cliente");
+        llenarSelect(selCondicionIva, condiciones, "Seleccioná condición IVA");
+        llenarSelect(selPuntoVenta, puntos, "Seleccioná punto de venta");
+        llenarSelect(selTipoMoneda, monedas, "Seleccioná moneda");
+        articulos = listaArticulos;
+    } catch (error) {
+        mostrarMensaje(`No se pudieron cargar los datos del formulario. ${mensajeDeError(error)}`, "error");
+    }
+
+    agregarRenglon();
+}
+
+void iniciar();

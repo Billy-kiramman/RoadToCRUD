@@ -9,7 +9,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 public class FacturaReporteDTO {
     private Long id;
     private Long numeroFactura;
-    @JsonFormat(pattern = "yyyy-MM-dd HH:mm")
+    @JsonFormat(pattern = "yyyy-MM-dd HH:mm", timezone = "America/Argentina/Mendoza")
     private Date fechaEmision;
     private String clienteDenominacion;
     private String condicionIva;
