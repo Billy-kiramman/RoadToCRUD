@@ -348,6 +348,13 @@ tr.nueva td { animation: resaltar 3.5s ease-out; }
     font-size: .9rem;
 }
 
+.paginador {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: center;
+    margin-top: 12px;
+}
 
 @media (max-width: 640px) {
     main { padding: 16px 10px 32px; }

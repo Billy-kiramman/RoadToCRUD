@@ -24,8 +24,15 @@ interface Renglon {
 
 let renglones: Renglon[] = [];
 let articulos: ArticuloOpcionDTO[] = [];
-let ultimaBusqueda = 0;                       
-let facturaResaltadaId: number | null = null; 
+let ultimaBusqueda = 0;
+let facturaResaltadaId: number | null = null;
+
+// Variables para paginación puestas por ANDRES
+const TAMANO_PAGINA = 5;
+let todasLasFacturas: FacturaReporteDTO[] = [];
+let paginaActual = 1;
+
+const paginador = el<HTMLElement>("paginador");
 
 
 function el<T extends HTMLElement>(id: string): T {
@@ -219,8 +226,14 @@ function agruparDetalles(): FacturaDetalleRequestDTO[] {
 }
 
 
-function renderFacturas(lista: FacturaReporteDTO[]): void {
+function renderFacturas(): void {
+    const totalPaginas = Math.max(1, Math.ceil(todasLasFacturas.length / TAMANO_PAGINA));
+    paginaActual = Math.min(paginaActual, totalPaginas);
+    const inicio = (paginaActual - 1) * TAMANO_PAGINA;
+    const lista = todasLasFacturas.slice(inicio, inicio + TAMANO_PAGINA);
+    
     tbodyFacturas.replaceChildren();
+    renderPaginador(totalPaginas); 
 
     resumen.textContent = lista.length === 1
         ? "1 comprobante encontrado"
@@ -291,6 +304,35 @@ function renderFacturas(lista: FacturaReporteDTO[]): void {
     }
 }
 
+function renderPaginador(totalPaginas: number): void {
+    paginador.replaceChildren();
+    if (totalPaginas <= 1) return;
+
+    const boton = (texto: string, destino: number, deshabilitado: boolean): HTMLButtonElement => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "secundario";
+        b.textContent = texto;
+        b.disabled = deshabilitado;
+        b.addEventListener("click", () => {
+            paginaActual = destino;
+            renderFacturas();
+        });
+        return b;
+    };
+
+    const info = document.createElement("span");
+    info.textContent = `Página ${paginaActual} de ${totalPaginas}`;
+
+    paginador.append(
+        boton("« Primera", 1, paginaActual === 1),
+        boton("‹ Anterior", paginaActual - 1, paginaActual === 1),
+        info,
+        boton("Siguiente ›", paginaActual + 1, paginaActual === totalPaginas),
+        boton("Última »", totalPaginas, paginaActual === totalPaginas)
+    );
+}
+
 
 function leerFiltros(): FacturaFiltrosDTO {
     const filtros: FacturaFiltrosDTO = {};
@@ -313,13 +355,17 @@ async function buscar(): Promise<void> {
     resumen.textContent = "Cargando...";
 
     try {
-        const facturas = await service.obtenerFacturas(leerFiltros());
-        if (numero !== ultimaBusqueda) return; 
-        renderFacturas(facturas);
-    } catch (error) {
+        const resultado = await service.obtenerFacturas(leerFiltros());
         if (numero !== ultimaBusqueda) return;
-        resumen.textContent = "No se pudo cargar el listado";
-        mostrarMensaje(mensajeDeError(error), "error");
+        todasLasFacturas = resultado;
+        paginaActual = 1;
+        renderFacturas();
+    } catch (error) {
+        {
+            if (numero !== ultimaBusqueda) return;
+            resumen.textContent = "No se pudo cargar el listado";
+            mostrarMensaje(mensajeDeError(error), "error");
+        }
     }
 }
 
