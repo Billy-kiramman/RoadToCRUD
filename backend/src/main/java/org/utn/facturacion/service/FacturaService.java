@@ -4,14 +4,16 @@ import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.utn.facturacion.dto.FacturaDetalleRequestDTO;
-import org.utn.facturacion.dto.FacturaEstadoRequestDTO;
-import org.utn.facturacion.dto.FacturaReporteDTO;
-import org.utn.facturacion.dto.FacturaRequestDTO;
+import org.utn.facturacion.arca.ArcaFacturacionService;
+import org.utn.facturacion.arca.ArcaRechazoException;
+import org.utn.facturacion.arca.ArcaResultado;
+import org.utn.facturacion.dto.*;
 import org.utn.facturacion.entity.*;
 import org.utn.facturacion.exception.ResourceNotFoundException;
 import org.utn.facturacion.repository.*;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -24,24 +26,28 @@ public class FacturaService {
     private static final double IVA = 0.21;
     private static final Long LISTA_PRECIO_ID = 1L;
     private static final Long USUARIO_SISTEMA_ID = 1L;
+    private static final String ESTADO_BORRADOR = "BORRADOR";
     private static final String ESTADO_EMITIDA = "EMITIDA";
     private static final String ESTADO_ANULADA = "ANULADA";
+    private static final ZoneId ZONA = ZoneId.of("America/Argentina/Buenos_Aires");
 
     private static final String SELECT_REPORTE =
             "SELECT new org.utn.facturacion.dto.FacturaReporteDTO(" +
-                    "f.id, f.numero, f.fechaEmision, COALESCE(c.denominacion, 'Consumidor Final'), " +
-                    "ci.denominacion, pv.descripcion, f.importeTotal, COUNT(d), f.estado) " +
+                    "f.id, f.numero, pv.numero, f.fechaEmision, COALESCE(c.denominacion, 'Consumidor Final'), " +
+                    "ci.denominacion, pv.descripcion, f.importeTotal, COUNT(d), f.estado, " +
+                    "f.cae, f.caeFechaVencimiento, f.motivoRechazo) " +
                     "FROM FacturaVenta f " +
                     "LEFT JOIN f.cliente c " +
                     "JOIN f.condicionIva ci " +
                     "JOIN f.puntoVenta pv " +
-                    "JOIN f.detalles d " +
-                    "WHERE 1=1";
+                    "JOIN f.detalles d";
 
-    private static final String GROUP_ORDER_REPORTE =
-            " GROUP BY f.id, f.numero, f.fechaEmision, c.denominacion, " +
-                    "ci.denominacion, pv.descripcion, f.importeTotal, f.estado " +
+    private static final String GROUP_ORDER =
+            " GROUP BY f.id, f.numero, pv.numero, f.fechaEmision, c.denominacion, ci.denominacion, " +
+                    "pv.descripcion, f.importeTotal, f.estado, f.cae, f.caeFechaVencimiento, f.motivoRechazo " +
                     "ORDER BY f.fechaEmision DESC, f.id DESC";
+
+    private static final String COUNT = "SELECT COUNT(f) FROM FacturaVenta f LEFT JOIN f.cliente c";
 
     private final EntityManager em;
     private final FacturaVentaRepository facturaVentaRepository;
@@ -51,76 +57,85 @@ public class FacturaService {
     private final TipoMonedaRepository tipoMonedaRepository;
     private final ArticuloRepository articuloRepository;
     private final ListaPrecioArticuloRepository listaPrecioArticuloRepository;
+    private final ArcaFacturacionService arca;
 
 
+    private record Where(String clausula, Map<String, Object> params) {}
 
-    @Transactional(readOnly = true)
-    public List<FacturaReporteDTO> obtenerReporteFacturas() {
-        return obtenerReporteFacturas(null, null, null, null);
+    private Where armarWhere(FacturaFiltroDTO fl) {
+        StringBuilder w = new StringBuilder(" WHERE 1=1");
+        Map<String, Object> p = new HashMap<>();
+
+        if (fl.numero() != null) {
+            w.append(" AND f.numero = :numero");
+            p.put("numero", fl.numero());
+        }
+        if (fl.fechaDesde() != null) {
+            w.append(" AND f.fechaEmision >= :fechaDesde");
+            p.put("fechaDesde", fl.fechaDesde());
+        }
+        if (fl.fechaHasta() != null) {
+            w.append(" AND f.fechaEmision < :fechaHasta");
+            p.put("fechaHasta", new Date(fl.fechaHasta().getTime() + 24L * 60 * 60 * 1000));
+        }
+        if (fl.clienteId() != null) {
+            w.append(" AND c.id = :clienteId");
+            p.put("clienteId", fl.clienteId());
+        }
+        if (fl.informada() != null) {
+            w.append(fl.informada() ? " AND f.cae IS NOT NULL" : " AND f.cae IS NULL");
+        }
+        if (fl.estado() != null && !fl.estado().isBlank()) {
+            w.append(" AND f.estado = :estado");
+            p.put("estado", fl.estado().trim().toUpperCase());
+        }
+        return new Where(w.toString(), p);
     }
 
     @Transactional(readOnly = true)
-    public List<FacturaReporteDTO> obtenerReporteFacturas(
-            Date fechaDesde, Date fechaHasta, String estado, Double montoMinimo) {
+    public PaginaDTO<FacturaReporteDTO> buscarFacturas(FacturaFiltroDTO filtro, int pagina, int tamanio) {
+        int size = Math.min(Math.max(tamanio, 1), 50);
+        int page = Math.max(pagina, 0);
+        Where w = armarWhere(filtro);
 
-        StringBuilder jpql = new StringBuilder(SELECT_REPORTE);
-        Map<String, Object> params = new HashMap<>();
+        var consulta = em.createQuery(SELECT_REPORTE + w.clausula() + GROUP_ORDER, FacturaReporteDTO.class);
+        w.params().forEach(consulta::setParameter);
+        consulta.setFirstResult(page * size);
+        consulta.setMaxResults(size);
 
-        if (fechaDesde != null) {
-            jpql.append(" AND f.fechaEmision >= :fechaDesde");
-            params.put("fechaDesde", fechaDesde);
-        }
-        if (fechaHasta != null) {
-            // hasta el final del día indicado (exclusivo el día siguiente)
-            jpql.append(" AND f.fechaEmision < :fechaHasta");
-            params.put("fechaHasta", new Date(fechaHasta.getTime() + 24L * 60 * 60 * 1000));
-        }
-        if (estado != null && !estado.isBlank()) {
-            jpql.append(" AND f.estado = :estado");
-            params.put("estado", estado.trim().toUpperCase());
-        }
-        if (montoMinimo != null) {
-            jpql.append(" AND f.importeTotal >= :montoMinimo");
-            params.put("montoMinimo", montoMinimo);
-        }
+        var cantidad = em.createQuery(COUNT + w.clausula(), Long.class);
+        w.params().forEach(cantidad::setParameter);
+        long total = cantidad.getSingleResult();
 
-        jpql.append(GROUP_ORDER_REPORTE);
-
-        var query = em.createQuery(jpql.toString(), FacturaReporteDTO.class);
-        params.forEach(query::setParameter);
-        return query.getResultList();
+        return new PaginaDTO<>(consulta.getResultList(), page, size, total,
+                (int) Math.ceil(total / (double) size));
     }
 
     @Transactional(readOnly = true)
-    public FacturaRequestDTO obtenerFactura(Long id) {
-        FacturaVenta factura = buscarFactura(id);
-
-        FacturaRequestDTO dto = new FacturaRequestDTO();
-        dto.setClienteId(factura.getCliente().getId());
-        dto.setCondicionIvaId(factura.getCondicionIva().getId());
-        dto.setPuntoVentaId(factura.getPuntoVenta().getId());
-        dto.setTipoMonedaId(factura.getTipoMoneda().getId());
-        dto.setObservaciones(factura.getObservaciones());
-        dto.setDetalles(
-                factura.getDetalles().stream()
-                        .map(d -> new FacturaDetalleRequestDTO(
-                                d.getArticulo().getId(),
-                                (int) d.getCantidad()))
-                        .toList()
-        );
-        return dto;
+    public FacturaEdicionDTO obtenerFactura(Long id) {
+        FacturaVenta f = buscarFactura(id);
+        return new FacturaEdicionDTO(
+                f.getId(), f.getNumero(), f.getPuntoVenta().getNumero(), f.getEstado(), esInformada(f),
+                f.getCliente().getId(), f.getCliente().getDenominacion(),
+                f.getCondicionIva().getId(), f.getPuntoVenta().getId(), f.getTipoMoneda().getId(),
+                f.getObservaciones(),
+                f.getDetalles().stream()
+                        .map(d -> new FacturaEdicionDTO.ItemDTO(
+                                d.getArticulo().getId(), d.getArticulo().getCodigo(),
+                                d.getArticulo().getDenominacion(), d.getPrecioUnitario(), d.getCantidad()))
+                        .toList());
     }
 
 
 
+    /** Alta: queda como BORRADOR, sin número ni CAE. */
     @Transactional
     public FacturaReporteDTO crearFactura(FacturaRequestDTO dto) {
         FacturaVenta factura = new FacturaVenta();
         aplicarCabecera(factura, dto);
 
         factura.setFechaEmision(new Date());
-        factura.setEstado(ESTADO_EMITIDA);
-        factura.setNumero(facturaVentaRepository.obtenerUltimoNumero(dto.getPuntoVentaId()) + 1);
+        factura.setEstado(ESTADO_BORRADOR);
 
         Usuario usuario = obtenerUsuarioSistema();
         factura.setUsuarioCarga(usuario);
@@ -128,31 +143,33 @@ public class FacturaService {
 
         armarDetalles(factura, dto.getDetalles());
         double total = calcularTotal(factura);
-
         factura.setImporteTotal(total);
         factura.setImporteCobrado(0.0);
         factura.setImporteSaldo(total);
 
-        FacturaVenta guardada = facturaVentaRepository.save(factura);
-        return toReporte(guardada);
+        return toReporte(facturaVentaRepository.save(factura));
     }
+
 
     @Transactional
     public FacturaReporteDTO actualizarFactura(Long id, FacturaRequestDTO dto) {
         FacturaVenta factura = buscarFactura(id);
 
+        if (esInformada(factura)) {
+            throw new IllegalStateException("La factura ya fue informada a ARCA y no se puede modificar");
+        }
         if (ESTADO_ANULADA.equals(factura.getEstado())) {
             throw new IllegalStateException("No se puede modificar una factura anulada");
         }
 
         aplicarCabecera(factura, dto);
-
         factura.getDetalles().clear();
         armarDetalles(factura, dto.getDetalles());
         double total = calcularTotal(factura);
 
         factura.setImporteTotal(total);
         factura.setImporteSaldo(redondear(total - factura.getImporteCobrado()));
+        factura.setMotivoRechazo(null);   // se corrigió: se limpia el rechazo anterior
         factura.setFechaModificacion(new Date());
         factura.setUsuarioModificacion(obtenerUsuarioSistema());
 
@@ -160,43 +177,93 @@ public class FacturaService {
     }
 
 
+    @Transactional(noRollbackFor = ArcaRechazoException.class)
+    public FacturaReporteDTO informarFactura(Long id) {
+        FacturaVenta f = buscarFactura(id);
+
+        if (esInformada(f)) {
+            throw new IllegalStateException("La factura ya fue informada a ARCA (CAE " + f.getCae() + ")");
+        }
+        if (ESTADO_ANULADA.equals(f.getEstado())) {
+            throw new IllegalStateException("No se puede informar una factura anulada");
+        }
+
+        int tipo = arca.tipoFactura(f);
+        ArcaResultado r = arca.informar(f);
+
+        f.setFechaModificacion(new Date());
+        f.setUsuarioModificacion(obtenerUsuarioSistema());
+
+        if (!r.aprobado()) {
+            f.setResultadoAfip("R");
+            f.setMotivoRechazo(recortar(r.mensaje(), 255));
+            facturaVentaRepository.save(f);
+            throw new ArcaRechazoException("ARCA rechazó el comprobante: " + r.mensaje());
+        }
+
+        f.setTipoComprobante(tipo);
+        f.setNumero(r.numero());
+        f.setCae(r.cae());
+        f.setCaeFechaVencimiento(aDate(r.vencimiento()));
+        f.setResultadoAfip("A");
+        f.setMotivoRechazo(null);
+        f.setEstado(ESTADO_EMITIDA);
+        f.setFechaEmision(new Date());
+
+        return toReporte(facturaVentaRepository.save(f));
+    }
+
+
     @Transactional
     public FacturaReporteDTO cambiarEstado(Long id, FacturaEstadoRequestDTO dto) {
-        FacturaVenta factura = buscarFactura(id);
+        FacturaVenta f = buscarFactura(id);
 
-        if (ESTADO_ANULADA.equals(factura.getEstado())) {
+        if (ESTADO_ANULADA.equals(f.getEstado())) {
             throw new IllegalStateException("La factura ya está anulada");
         }
-        if (factura.getImporteCobrado() > 0) {
+        if (!esInformada(f)) {
+            throw new IllegalStateException("La factura no tiene número (no fue informada a ARCA): no se anula, se elimina");
+        }
+        if (f.getImporteCobrado() > 0) {
             throw new IllegalStateException("No se puede anular una factura con cobros registrados");
         }
 
-        Date ahora = new Date();
-        factura.setEstado(ESTADO_ANULADA);
-        factura.setFechaAnulacion(ahora);
-        factura.setFechaModificacion(ahora);
-        factura.setUsuarioModificacion(obtenerUsuarioSistema());
-
-        if (dto.getObservaciones() != null && !dto.getObservaciones().isBlank()) {
-            factura.setObservaciones(dto.getObservaciones().trim());
+        ArcaResultado nc = arca.emitirNotaCredito(f);
+        if (!nc.aprobado()) {
+            throw new ArcaRechazoException("ARCA rechazó la Nota de Crédito: " + nc.mensaje());
         }
 
-        return toReporte(facturaVentaRepository.save(factura));
+        Date ahora = new Date();
+        f.setNcNumero(nc.numero());
+        f.setNcCae(nc.cae());
+        f.setNcCaeFechaVencimiento(aDate(nc.vencimiento()));
+        f.setEstado(ESTADO_ANULADA);
+        f.setFechaAnulacion(ahora);
+        f.setFechaModificacion(ahora);
+        f.setUsuarioModificacion(obtenerUsuarioSistema());
+
+        if (dto.getObservaciones() != null && !dto.getObservaciones().isBlank()) {
+            f.setObservaciones(dto.getObservaciones().trim());
+        }
+        return toReporte(facturaVentaRepository.save(f));
     }
 
 
     @Transactional
     public void eliminarFactura(Long id) {
-        FacturaVenta factura = buscarFactura(id);
+        FacturaVenta f = buscarFactura(id);
 
-        if (factura.getCae() != null && !factura.getCae().isBlank()) {
-            throw new IllegalStateException("No se puede eliminar una factura con CAE. Anulala en su lugar");
+        if (esInformada(f)) {
+            throw new IllegalStateException("La factura ya fue informada a ARCA: no se puede eliminar, solo anular");
         }
-
-        facturaVentaRepository.delete(factura); // los detalles se borran por cascade
+        facturaVentaRepository.delete(f);   // los detalles se borran por cascade
     }
 
 
+
+    private boolean esInformada(FacturaVenta f) {
+        return f.getCae() != null && !f.getCae().isBlank();
+    }
 
     private FacturaVenta buscarFactura(Long id) {
         return facturaVentaRepository.findById(id)
@@ -244,7 +311,7 @@ public class FacturaService {
             FacturaVentaDetalle detalle = new FacturaVentaDetalle();
             detalle.setArticulo(art);
             detalle.setListaPrecioArticulo(lpa);
-            detalle.setDescripcion(art.getDenominacion()); // queda la descripción vigente al facturar
+            detalle.setDescripcion(art.getDenominacion());
             detalle.setCantidad(detalleDTO.getCantidad());
             detalle.setPrecioUnitario(precio);
             detalle.setImporteNeto(neto);
@@ -265,17 +332,19 @@ public class FacturaService {
         return Math.round(valor * 100.0) / 100.0;
     }
 
-    private FacturaReporteDTO toReporte(FacturaVenta factura) {
+    private Date aDate(LocalDate fecha) {
+        return Date.from(fecha.atStartOfDay(ZONA).toInstant());
+    }
+
+    private String recortar(String texto, int max) {
+        return texto.length() <= max ? texto : texto.substring(0, max);
+    }
+
+    private FacturaReporteDTO toReporte(FacturaVenta f) {
         return new FacturaReporteDTO(
-                factura.getId(),
-                factura.getNumero(),
-                factura.getFechaEmision(),
-                factura.getCliente().getDenominacion(),
-                factura.getCondicionIva().getDenominacion(),
-                factura.getPuntoVenta().getDescripcion(),
-                factura.getImporteTotal(),
-                factura.getDetalles().size(),
-                factura.getEstado()
-        );
+                f.getId(), f.getNumero(), f.getPuntoVenta().getNumero(), f.getFechaEmision(),
+                f.getCliente().getDenominacion(), f.getCondicionIva().getDenominacion(),
+                f.getPuntoVenta().getDescripcion(), f.getImporteTotal(), f.getDetalles().size(),
+                f.getEstado(), f.getCae(), f.getCaeFechaVencimiento(), f.getMotivoRechazo());
     }
 }

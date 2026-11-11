@@ -63,6 +63,19 @@ public class FacturaVenta extends AuditoriaApp{
 
     private String observaciones;
 
+    @Column(name = "tipocomprobante")
+    private Integer tipoComprobante;
+
+    @Column(name = "ncnumero")
+    private Long ncNumero;
+
+    @Column(name = "nccae")
+    private String ncCae;
+
+    @Column(name = "nccaefechavencimiento")
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date ncCaeFechaVencimiento;
+
     @OneToMany(mappedBy = "factura", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<FacturaVentaDetalle> detalles = new ArrayList<>();

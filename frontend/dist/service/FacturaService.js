@@ -11,14 +11,16 @@ export class FacturaService {
         this.baseUrl = "http://localhost:8080/api";
         this.url = `${this.baseUrl}/facturas`;
     }
-    async request(url, options) {
-        let response;
+    async conectar(url, options) {
         try {
-            response = await fetch(url, options);
+            return await fetch(url, options);
         }
         catch {
             throw new ApiError("No se pudo conectar con el servidor. Verificá que el backend esté levantado en http://localhost:8080", 0);
         }
+    }
+    async request(url, options) {
+        const response = await this.conectar(url, options);
         const texto = await response.text();
         if (!response.ok) {
             throw this.crearError(texto, response.status);
@@ -34,41 +36,62 @@ export class FacturaService {
             return new ApiError(texto || `Error ${status}`, status);
         }
     }
-    async obtenerFacturas(filtros = {}) {
-        const params = new URLSearchParams();
+    json(metodo, cuerpo) {
+        return {
+            method: metodo,
+            headers: { "Content-Type": "application/json" },
+            body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo)
+        };
+    }
+    buscarFacturas(filtros = {}, pagina = 0, tamanio = 10) {
+        const params = new URLSearchParams({ page: String(pagina), size: String(tamanio) });
+        if (filtros.numero !== undefined)
+            params.append("numero", String(filtros.numero));
         if (filtros.fechaDesde)
             params.append("fechaDesde", filtros.fechaDesde);
         if (filtros.fechaHasta)
             params.append("fechaHasta", filtros.fechaHasta);
+        if (filtros.clienteId !== undefined)
+            params.append("clienteId", String(filtros.clienteId));
+        if (filtros.informada !== undefined)
+            params.append("informada", String(filtros.informada));
         if (filtros.estado)
             params.append("estado", filtros.estado);
-        if (filtros.montoMinimo !== undefined) {
-            params.append("montoMinimo", filtros.montoMinimo.toString());
-        }
-        const query = params.toString();
-        const urlConsulta = query ? `${this.url}/filtradas?${query}` : this.url;
-        return this.request(urlConsulta);
+        return this.request(`${this.url}?${params.toString()}`);
     }
-    async crearFactura(factura) {
-        return this.request(this.url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(factura)
-        });
+    obtenerFactura(id) {
+        return this.request(`${this.url}/${id}`);
     }
-    async actualizarEstado(id, estado, observaciones) {
+    crearFactura(factura) {
+        return this.request(this.url, this.json("POST", factura));
+    }
+    actualizarFactura(id, factura) {
+        return this.request(`${this.url}/${id}`, this.json("PUT", factura));
+    }
+    informarFactura(id) {
+        return this.request(`${this.url}/${id}/informar`, { method: "POST" });
+    }
+    actualizarEstado(id, estado, observaciones) {
         const body = { estado, observaciones };
-        return this.request(`${this.url}/${id}/estado`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body)
-        });
+        return this.request(`${this.url}/${id}/estado`, this.json("PATCH", body));
     }
-    async eliminarFactura(id) {
+    eliminarFactura(id) {
         return this.request(`${this.url}/${id}`, { method: "DELETE" });
     }
-    obtenerClientes() {
-        return this.request(`${this.baseUrl}/catalogos/clientes`);
+    async descargarPdf(id) {
+        const response = await this.conectar(`${this.url}/${id}/pdf`);
+        if (!response.ok) {
+            throw this.crearError(await response.text(), response.status);
+        }
+        return response.blob();
+    }
+    buscarClientes(texto, pagina = 0, tamanio = 8) {
+        const params = new URLSearchParams({ texto, page: String(pagina), size: String(tamanio) });
+        return this.request(`${this.baseUrl}/catalogos/clientes/buscar?${params.toString()}`);
+    }
+    buscarArticulos(texto, pagina = 0, tamanio = 8) {
+        const params = new URLSearchParams({ texto, page: String(pagina), size: String(tamanio) });
+        return this.request(`${this.baseUrl}/catalogos/articulos/buscar?${params.toString()}`);
     }
     obtenerCondicionesIva() {
         return this.request(`${this.baseUrl}/catalogos/condiciones-iva`);
@@ -78,9 +101,6 @@ export class FacturaService {
     }
     obtenerTiposMoneda() {
         return this.request(`${this.baseUrl}/catalogos/tipos-moneda`);
-    }
-    obtenerArticulos() {
-        return this.request(`${this.baseUrl}/catalogos/articulos`);
     }
 }
 //# sourceMappingURL=FacturaService.js.map
