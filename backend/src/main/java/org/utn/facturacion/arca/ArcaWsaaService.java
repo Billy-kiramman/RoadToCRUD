@@ -66,7 +66,7 @@ public class ArcaWsaaService {
                 return desdeXml(Files.readString(ARCHIVO_TA, StandardCharsets.UTF_8));
             }
         } catch (Exception ignorada) {
-
+            // si el archivo está dañado se pide un ticket nuevo
         }
         return null;
     }

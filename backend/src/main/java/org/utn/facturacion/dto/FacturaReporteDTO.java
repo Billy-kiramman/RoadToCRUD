@@ -1,4 +1,3 @@
-// FacturaReporteDTO.java  (reemplaza al actual)
 package org.utn.facturacion.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;

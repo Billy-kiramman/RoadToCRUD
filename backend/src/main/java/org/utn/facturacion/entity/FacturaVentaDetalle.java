@@ -12,16 +12,15 @@ import lombok.*;
 @Builder
 @EqualsAndHashCode(callSuper = true)
 @ToString
-public class FacturaVentaDetalle extends EntityId{
+public class FacturaVentaDetalle extends EntityId {
 
     @ManyToOne
     @JoinColumn(name = "factura_id", nullable = false)
     @ToString.Exclude
     @EqualsAndHashCode.Exclude
     private FacturaVenta factura;
-    @ManyToOne
-    @JoinColumn(name = "articulo_id", nullable = false)
-    private Articulo articulo;
+
+    // El renglón de la lista elegida (Minorista o Mayorista): de acá salen el artículo y el precio
     @ManyToOne
     @JoinColumn(name = "lista_precio_articulo_id", nullable = false)
     private ListaPrecioArticulo listaPrecioArticulo;
@@ -43,5 +42,8 @@ public class FacturaVentaDetalle extends EntityId{
     @Column(name = "importesubtotal", nullable = false)
     private double importeSubtotal;
 
-
+    @Transient
+    public Articulo getArticulo() {
+        return listaPrecioArticulo == null ? null : listaPrecioArticulo.getArticulo();
+    }
 }

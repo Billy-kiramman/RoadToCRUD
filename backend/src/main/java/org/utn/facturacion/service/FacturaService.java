@@ -24,7 +24,6 @@ import java.util.Map;
 public class FacturaService {
 
     private static final double IVA = 0.21;
-    private static final Long LISTA_PRECIO_ID = 1L;
     private static final Long USUARIO_SISTEMA_ID = 1L;
     private static final String ESTADO_BORRADOR = "BORRADOR";
     private static final String ESTADO_EMITIDA = "EMITIDA";
@@ -55,9 +54,10 @@ public class FacturaService {
     private final CondicionIVARepository condicionIVARepository;
     private final PuntoVentaRepository puntoVentaRepository;
     private final TipoMonedaRepository tipoMonedaRepository;
-    private final ArticuloRepository articuloRepository;
     private final ListaPrecioArticuloRepository listaPrecioArticuloRepository;
     private final ArcaFacturacionService arca;
+
+
 
 
     private record Where(String clausula, Map<String, Object> params) {}
@@ -114,21 +114,32 @@ public class FacturaService {
     @Transactional(readOnly = true)
     public FacturaEdicionDTO obtenerFactura(Long id) {
         FacturaVenta f = buscarFactura(id);
+
+        Long listaPrecioId = f.getDetalles().isEmpty() ? null
+                : f.getDetalles().get(0).getListaPrecioArticulo().getListaPrecio().getId();
+
         return new FacturaEdicionDTO(
                 f.getId(), f.getNumero(), f.getPuntoVenta().getNumero(), f.getEstado(), esInformada(f),
                 f.getCliente().getId(), f.getCliente().getDenominacion(),
-                f.getCondicionIva().getId(), f.getPuntoVenta().getId(), f.getTipoMoneda().getId(),
+                f.getCondicionIva().getId(), f.getPuntoVenta().getId(), f.getTipoMoneda().getId(), listaPrecioId,
+                f.getTipoComprobante(),
                 f.getObservaciones(),
                 f.getDetalles().stream()
-                        .map(d -> new FacturaEdicionDTO.ItemDTO(
-                                d.getArticulo().getId(), d.getArticulo().getCodigo(),
-                                d.getArticulo().getDenominacion(), d.getPrecioUnitario(), d.getCantidad()))
+                        .map(d -> {
+                            ListaPrecioArticulo lpa = d.getListaPrecioArticulo();
+                            return new FacturaEdicionDTO.ItemDTO(
+                                    lpa.getId(),                          // listaPrecioArticuloId
+                                    lpa.getArticulo().getId(),            // articuloId
+                                    lpa.getArticulo().getCodigo(),
+                                    lpa.getArticulo().getDenominacion(),
+                                    d.getPrecioUnitario(),
+                                    d.getCantidad(),
+                                    lpa.getListaPrecio().getId());        // listaPrecioId
+                        })
                         .toList());
     }
 
 
-
-    /** Alta: queda como BORRADOR, sin número ni CAE. */
     @Transactional
     public FacturaReporteDTO crearFactura(FacturaRequestDTO dto) {
         FacturaVenta factura = new FacturaVenta();
@@ -259,8 +270,6 @@ public class FacturaService {
         facturaVentaRepository.delete(f);   // los detalles se borran por cascade
     }
 
-
-
     private boolean esInformada(FacturaVenta f) {
         return f.getCae() != null && !f.getCae().isBlank();
     }
@@ -293,27 +302,41 @@ public class FacturaService {
         factura.setTipoMoneda(tm);
         factura.setCliente(cliente);
         factura.setObservaciones(dto.getObservaciones());
+        factura.setTipoComprobante(arca.validarTipoElegido(dto.getTipoComprobante(), ci.getCodigoAfip()));
     }
 
     private void armarDetalles(FacturaVenta factura, List<FacturaDetalleRequestDTO> detallesDTO) {
         for (FacturaDetalleRequestDTO detalleDTO : detallesDTO) {
-            Articulo art = articuloRepository.findById(detalleDTO.getArticuloId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Artículo " + detalleDTO.getArticuloId() + " no encontrado"));
-
             ListaPrecioArticulo lpa = listaPrecioArticuloRepository
-                    .findByArticuloIdAndListaPrecioId(art.getId(), LISTA_PRECIO_ID)
-                    .orElseThrow(() -> new ResourceNotFoundException("No existe precio para el artículo " + art.getId()));
+                    .findById(detalleDTO.getListaPrecioArticuloId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Precio de lista " + detalleDTO.getListaPrecioArticuloId() + " no encontrado"));
+
+            if (lpa.getFechaBaja() != null) {
+                throw new IllegalStateException(
+                        "El artículo " + lpa.getArticulo().getCodigo() + " ya no tiene precio vigente en "
+                                + lpa.getListaPrecio().getDenominacion());
+            }
+
+            Articulo art = lpa.getArticulo();
+            ListaPrecio lista = lpa.getListaPrecio();
+
+            // El tipo de venta de ESTE renglón define el descuento: solo la lista MAYORISTA bonifica
+            double descuento = "MAYORISTA".equalsIgnoreCase(lista.getTipo()) && lista.getPorcentajeDescuento() != null
+                    ? lista.getPorcentajeDescuento()
+                    : 0.0;
 
             double precio = lpa.getPrecioVenta();
-            double neto = redondear(precio * detalleDTO.getCantidad());
+            double bruto = precio * detalleDTO.getCantidad();
+            double neto = redondear(bruto - bruto * descuento / 100.0);
             double iva = redondear(neto * IVA);
 
             FacturaVentaDetalle detalle = new FacturaVentaDetalle();
-            detalle.setArticulo(art);
             detalle.setListaPrecioArticulo(lpa);
             detalle.setDescripcion(art.getDenominacion());
             detalle.setCantidad(detalleDTO.getCantidad());
             detalle.setPrecioUnitario(precio);
+            detalle.setPorcentajeBonificacion(descuento);
             detalle.setImporteNeto(neto);
             detalle.setImporteIva(iva);
             detalle.setImporteSubtotal(redondear(neto + iva));
@@ -321,6 +344,7 @@ public class FacturaService {
             factura.addDetalle(detalle);
         }
     }
+
 
     private double calcularTotal(FacturaVenta factura) {
         return redondear(factura.getDetalles().stream()

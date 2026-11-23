@@ -89,9 +89,31 @@ export class FacturaService {
         const params = new URLSearchParams({ texto, page: String(pagina), size: String(tamanio) });
         return this.request(`${this.baseUrl}/catalogos/clientes/buscar?${params.toString()}`);
     }
-    buscarArticulos(texto, pagina = 0, tamanio = 8) {
-        const params = new URLSearchParams({ texto, page: String(pagina), size: String(tamanio) });
+    obtenerConsumidorFinal() {
+        return this.request(`${this.baseUrl}/catalogos/clientes/consumidor-final`);
+    }
+    obtenerListasPrecio() {
+        return this.request(`${this.baseUrl}/catalogos/listas-precio`);
+    }
+    buscarArticulos(listaPrecioId, rubroId, texto, pagina = 0, tamanio = 10) {
+        const params = new URLSearchParams({
+            listaPrecioId: String(listaPrecioId),
+            rubroId: String(rubroId),
+            texto,
+            page: String(pagina),
+            size: String(tamanio)
+        });
         return this.request(`${this.baseUrl}/catalogos/articulos/buscar?${params.toString()}`);
+    }
+    obtenerPrecios(listaPrecioId, articuloIds) {
+        const params = new URLSearchParams({
+            listaPrecioId: String(listaPrecioId),
+            articuloIds: articuloIds.join(",")
+        });
+        return this.request(`${this.baseUrl}/catalogos/precios?${params.toString()}`);
+    }
+    obtenerTiposComprobante(condicionIvaId) {
+        return this.request(`${this.baseUrl}/catalogos/tipos-comprobante?condicionIvaId=${condicionIvaId}`);
     }
     obtenerCondicionesIva() {
         return this.request(`${this.baseUrl}/catalogos/condiciones-iva`);
@@ -101,6 +123,12 @@ export class FacturaService {
     }
     obtenerTiposMoneda() {
         return this.request(`${this.baseUrl}/catalogos/tipos-moneda`);
+    }
+    obtenerRubros() {
+        return this.request(`${this.baseUrl}/catalogos/rubros`);
+    }
+    crearCliente(cliente) {
+        return this.request(`${this.baseUrl}/clientes`, this.json("POST", cliente));
     }
 }
 //# sourceMappingURL=FacturaService.js.map

@@ -19,33 +19,37 @@
 <main>
     <div id="mensajes" role="alert"></div>
 
-    
+    <!-- 1. Buscar facturas -->
     <section class="tarjeta">
         <h2>1. Buscar facturas</h2>
-        <form id="formFiltros" class="grilla">
-            <label>Nº de factura
+        <form id="formFiltros" class="filtros">
+            <label class="f-numero">Nº de factura
                 <input type="number" id="numero" min="1" placeholder="Ej: 12">
             </label>
-            <label>Desde <input type="date" id="fechaDesde"></label>
-            <label>Hasta <input type="date" id="fechaHasta"></label>
+            <label class="f-desde">Desde
+                <input type="date" id="fechaDesde">
+            </label>
+            <label class="f-hasta">Hasta
+                <input type="date" id="fechaHasta">
+            </label>
 
-            <div class="campo">
+            <div class="campo f-cliente">
                 <span class="etiqueta">Cliente</span>
                 <div class="campo-selector">
                     <input type="text" id="clienteFiltro" readonly placeholder="Todos los clientes">
-                    <button type="button" id="btnClienteFiltro" class="secundario">Buscar</button>
+                    <button type="button" id="btnClienteFiltro" class="secundario">👤 Buscar cliente</button>
                     <button type="button" id="btnQuitarClienteFiltro" class="secundario" title="Quitar filtro de cliente">✕</button>
                 </div>
             </div>
 
-            <label>Informada a ARCA
+            <label class="f-informada">Informada a ARCA
                 <select id="informada">
                     <option value="">Todas</option>
                     <option value="true">Informadas</option>
                     <option value="false">Sin informar</option>
                 </select>
             </label>
-            <label>Estado
+            <label class="f-estado">Estado
                 <select id="estado">
                     <option value="">Todos</option>
                     <option value="BORRADOR">Borrador</option>
@@ -54,19 +58,19 @@
                 </select>
             </label>
 
-            <div class="acciones">
-                <button type="submit">Buscar</button>
+            <div class="acciones f-acciones">
+                <button type="submit">🔍 Buscar facturas</button>
                 <button type="button" id="btnLimpiar" class="secundario">Limpiar</button>
             </div>
         </form>
     </section>
 
-   
+    <!-- Nueva factura / edición -->
     <section class="tarjeta" id="seccionFactura" hidden>
         <h2 id="tituloFactura">Nueva factura</h2>
         <form id="formFactura">
-            <div class="grilla">
-                <div class="campo">
+            <div class="form-factura">
+                <div class="campo span-2">
                     <span class="etiqueta">Cliente *</span>
                     <div class="campo-selector">
                         <input type="text" id="clienteForm" readonly placeholder="Elegí un cliente">
@@ -76,16 +80,26 @@
                 <label>Condición IVA *
                     <select id="condicionIvaId" required><option value="">Cargando...</option></select>
                 </label>
+
+                <label>Tipo de venta para los artículos nuevos *
+                    <select id="listaPrecioId" required><option value="">Cargando...</option></select>
+                </label>
+                <label id="campoTipo" hidden>Tipo de factura *
+                    <select id="tipoComprobante"></select>
+                </label>
                 <label>Punto de venta *
                     <select id="puntoVentaId" required><option value="">Cargando...</option></select>
                 </label>
+
                 <label>Moneda *
                     <select id="tipoMonedaId" required><option value="">Cargando...</option></select>
                 </label>
-                <label class="ancho">Observaciones
+                <label class="span-2">Observaciones
                     <input type="text" id="observaciones" maxlength="255" placeholder="Opcional">
                 </label>
             </div>
+
+            <p id="infoTipo" class="info-tipo" aria-live="polite"></p>
 
             <h3>Artículos</h3>
             <div class="scroll">
@@ -93,9 +107,11 @@
                     <thead>
                         <tr>
                             <th>Artículo</th>
+                            <th>Tipo de venta</th>
                             <th>Cantidad</th>
                             <th class="num">Precio unit.</th>
-                            <th class="num">Subtotal (sin IVA)</th>
+                            <th class="num">Dto.</th>
+                            <th class="num">Neto (sin IVA)</th>
                             <th></th>
                         </tr>
                     </thead>
@@ -103,12 +119,18 @@
                 </table>
             </div>
 
-            <p><button type="button" id="btnAgregarItem" class="secundario">+ Agregar artículo</button></p>
+            <p class="acciones">
+                <button type="button" id="btnAgregarItem" class="secundario">+ Agregar artículos</button>
+                <button type="button" id="btnAplicarLista" class="secundario"
+                        title="Cambia todos los renglones al tipo de venta elegido arriba">Aplicar tipo de venta a todos</button>
+            </p>
 
             <div class="totales">
+                <span>Subtotal: $ <span id="totalSubtotal">0,00</span></span>
+                <span><span id="etiquetaDescuento">Descuento</span>: $ <span id="totalDescuento">0,00</span></span>
                 <span>Neto: $ <span id="totalNeto">0,00</span></span>
                 <span>IVA 21%: $ <span id="totalIva">0,00</span></span>
-                <span>Total: $ <strong id="totalGeneral">0,00</strong></span>
+                <span class="total-final">Total: $ <strong id="totalGeneral">0,00</strong></span>
             </div>
 
             <div class="acciones">
@@ -118,7 +140,7 @@
         </form>
     </section>
 
-   
+    <!-- 2. Comprobantes -->
     <section class="tarjeta">
         <div class="cabecera-seccion">
             <h2>2. Comprobantes</h2>
@@ -146,7 +168,7 @@
     </section>
 </main>
 
-
+<!-- Modal: buscar cliente -->
 <dialog id="dlgCliente" class="modal">
     <div class="modal-cabecera">
         <h2>Buscar cliente</h2>
@@ -156,6 +178,7 @@
         <form id="formBuscarCliente" class="busqueda">
             <input type="search" id="textoCliente" placeholder="Denominación del cliente...">
             <button type="submit">Buscar</button>
+            <button type="button" id="btnNuevoCliente" class="secundario">+ Nuevo cliente</button>
         </form>
         <div class="scroll">
             <table>
@@ -167,19 +190,37 @@
     </div>
 </dialog>
 
+<!-- Modal: agregar artículos -->
 <dialog id="dlgArticulo" class="modal">
     <div class="modal-cabecera">
-        <h2>Buscar artículo</h2>
-        <form method="dialog"><button class="secundario">Cerrar</button></form>
+        <h2>Agregar artículos</h2>
+        <form method="dialog"><button class="secundario">Listo</button></form>
     </div>
     <div class="modal-cuerpo">
-        <form id="formBuscarArticulo" class="busqueda">
-            <input type="search" id="textoArticulo" placeholder="Código o denominación...">
-            <button type="submit">Buscar</button>
-        </form>
+        <div class="barra-modal">
+            <label>Vender como
+                <select id="listaModal"></select>
+            </label>
+            <label>Categoría
+                <select id="rubroModal"><option value="0">Todas las categorías</option></select>
+            </label>
+            <form id="formBuscarArticulo" class="busqueda">
+                <input type="search" id="textoArticulo" placeholder="Código o denominación...">
+                <button type="submit">Buscar</button>
+            </form>
+        </div>
+        <p id="contadorModal" class="resumen"></p>
         <div class="scroll">
             <table>
-                <thead><tr><th>Código</th><th>Denominación</th><th class="num">Precio</th><th></th></tr></thead>
+                <thead>
+                    <tr>
+                        <th>Código</th>
+                        <th>Denominación</th>
+                        <th>Rubro</th>
+                        <th class="num">Precio</th>
+                        <th></th>
+                    </tr>
+                </thead>
                 <tbody id="tablaArticulos"></tbody>
             </table>
         </div>
@@ -187,6 +228,44 @@
     </div>
 </dialog>
 
+<!-- Modal: nuevo cliente -->
+<dialog id="dlgNuevoCliente" class="modal">
+    <div class="modal-cabecera">
+        <h2>Nuevo cliente</h2>
+        <form method="dialog"><button class="secundario">Cancelar</button></form>
+    </div>
+    <div class="modal-cuerpo">
+        <form id="formNuevoCliente">
+            <div class="grilla">
+                <label class="ancho">Denominación / Razón social *
+                    <input type="text" id="ncDenominacion" required maxlength="120">
+                </label>
+                <label>CUIT / CUIL / DNI *
+                    <input type="text" id="ncDocumento" required inputmode="numeric" maxlength="13" placeholder="Ej: 20-12345678-6">
+                </label>
+                <label>Condición IVA *
+                    <select id="ncCondicionIva" required></select>
+                </label>
+                <label>Email *
+                    <input type="email" id="ncEmail" required>
+                </label>
+                <label>Teléfono
+                    <input type="tel" id="ncTelefono" maxlength="20">
+                </label>
+                <label>Calle *
+                    <input type="text" id="ncCalle" required>
+                </label>
+                <label>Número *
+                    <input type="text" id="ncNumeroCalle" required maxlength="10">
+                </label>
+            </div>
+            <p id="ncError" class="info-tipo advertencia" hidden></p>
+            <div class="acciones pie-form">
+                <button type="submit" id="btnGuardarCliente">Guardar cliente</button>
+            </div>
+        </form>
+    </div>
+</dialog>
 <script type="module" src="./dist/app.js"></script>
 </body>
 

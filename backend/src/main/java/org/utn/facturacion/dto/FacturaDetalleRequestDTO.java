@@ -9,8 +9,8 @@ import jakarta.validation.constraints.*;
 @NoArgsConstructor
 public class FacturaDetalleRequestDTO {
 
-    @NotNull(message = "El articulo es obligatorio")
-    private Long articuloId;
+    @NotNull(message = "El precio de lista del artículo es obligatorio")
+    private Long listaPrecioArticuloId;
 
     @NotNull(message = "La cantidad debe ser obligatoria")
     @Min(value = 1, message = "La cantidad debe ser mayor a cero")

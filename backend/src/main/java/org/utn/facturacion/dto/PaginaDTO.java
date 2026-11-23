@@ -1,4 +1,3 @@
-
 package org.utn.facturacion.dto;
 
 import org.springframework.data.domain.Page;

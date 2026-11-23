@@ -71,6 +71,7 @@ public class FacturaRestController {
         return ResponseEntity.noContent().build(); // 204
     }
 
+
     @GetMapping("/{id}/pdf")
     public ResponseEntity<byte[]> pdf(@PathVariable Long id) {
         byte[] pdf = facturaPdfService.generar(id);

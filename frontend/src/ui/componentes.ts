@@ -38,10 +38,14 @@ export interface ConfigSelector<T> {
     inputTexto: HTMLInputElement;
     tbody: HTMLTableSectionElement;
     paginador: HTMLElement;
-    columnas: number;                                             // incluye la columna del botón "Elegir"
+    columnas: number;                         
+    cerrarAlElegir?: boolean;                 
+    textoBoton?: string;                      
     buscar: (texto: string, pagina: number) => Promise<PaginaDTO<T>>;
-    celdas: (item: T) => string[];                                // texto de cada columna
+    celdas: (item: T) => string[];            
     alElegir: (item: T) => void;
+    habilitado?: (item: T) => boolean;        
+tituloDeshabilitado?: string;
 }
 
 
@@ -56,11 +60,17 @@ export class SelectorModal<T> {
         });
     }
 
+    
     abrir(): void {
         this.texto = "";
         this.cfg.inputTexto.value = "";
         this.cfg.dialog.showModal();
         this.cfg.inputTexto.focus();
+        void this.cargar(0);
+    }
+
+    
+    recargar(): void {
         void this.cargar(0);
     }
 
@@ -74,6 +84,9 @@ export class SelectorModal<T> {
     }
 
     private async cargar(pagina: number): Promise<void> {
+        const cerrar = this.cfg.cerrarAlElegir ?? true;
+        const textoBoton = this.cfg.textoBoton ?? "Elegir";
+
         this.mensaje("Buscando...");
         try {
             const res = await this.cfg.buscar(this.texto, pagina);
@@ -87,18 +100,29 @@ export class SelectorModal<T> {
 
             res.contenido.forEach((item) => {
                 const tr = document.createElement("tr");
-                this.cfg.celdas(item).forEach((texto) => {
+                this.cfg.celdas(item).forEach((texto, i, todas) => {
                     const td = document.createElement("td");
-                    td.textContent = texto;   // textContent evita XSS
+                    td.textContent = texto;   
+                    if (i === todas.length - 1) td.classList.add("num");
                     tr.appendChild(td);
                 });
 
                 const btn = document.createElement("button");
                 btn.type = "button";
-                btn.textContent = "Elegir";
+                btn.textContent = textoBoton;
+                if (this.cfg.habilitado && !this.cfg.habilitado(item)) {
+                    btn.disabled = true;
+                    btn.title = this.cfg.tituloDeshabilitado ?? "";
+}
                 btn.addEventListener("click", () => {
-                    this.cfg.dialog.close();
+                    if (cerrar) {
+                        this.cfg.dialog.close();
+                        this.cfg.alElegir(item);
+                        return;
+                    }
                     this.cfg.alElegir(item);
+                    btn.textContent = "✓ Agregado";
+                    window.setTimeout(() => { btn.textContent = textoBoton; }, 900);
                 });
                 const tdAccion = document.createElement("td");
                 tdAccion.appendChild(btn);

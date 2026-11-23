@@ -1,4 +1,3 @@
-
 package org.utn.facturacion.dto;
 
 import java.util.Date;

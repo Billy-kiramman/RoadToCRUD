@@ -1,3 +1,4 @@
+
 package org.utn.facturacion.entity;
 
 import jakarta.persistence.*;
@@ -8,7 +9,7 @@ import java.util.Date;
 import java.util.List;
 
 @Entity
-@Table(name = "factura_venta",schema = "modelo")
+@Table(name = "factura_venta", schema = "modelo")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -16,7 +17,8 @@ import java.util.List;
 @Builder
 @EqualsAndHashCode(callSuper = true, exclude = {"detalles"})
 @ToString(exclude = {"detalles"})
-public class FacturaVenta extends AuditoriaApp{
+public class FacturaVenta extends AuditoriaApp {
+
     private Long numero;
 
     @Column(name = "fechaemision", nullable = false)
@@ -38,6 +40,7 @@ public class FacturaVenta extends AuditoriaApp{
     @ManyToOne
     @JoinColumn(name = "tipo_moneda_id", nullable = false)
     private TipoMoneda tipoMoneda;
+
     @Column(name = "importecobrado")
     private double importeCobrado;
     @Column(name = "importesaldo")
@@ -55,6 +58,19 @@ public class FacturaVenta extends AuditoriaApp{
     @Column(name = "motivorechazo")
     private String motivoRechazo;
 
+
+    @Column(name = "tipocomprobante")
+    private Integer tipoComprobante;
+
+
+    @Column(name = "ncnumero")
+    private Long ncNumero;
+    @Column(name = "nccae")
+    private String ncCae;
+    @Column(name = "nccaefechavencimiento")
+    @Temporal(TemporalType.TIMESTAMP)
+    private Date ncCaeFechaVencimiento;
+
     @Column(nullable = false)
     private String estado;
     @Column(name = "fechaanulacion")
@@ -63,27 +79,12 @@ public class FacturaVenta extends AuditoriaApp{
 
     private String observaciones;
 
-    @Column(name = "tipocomprobante")
-    private Integer tipoComprobante;
-
-    @Column(name = "ncnumero")
-    private Long ncNumero;
-
-    @Column(name = "nccae")
-    private String ncCae;
-
-    @Column(name = "nccaefechavencimiento")
-    @Temporal(TemporalType.TIMESTAMP)
-    private Date ncCaeFechaVencimiento;
-
     @OneToMany(mappedBy = "factura", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<FacturaVentaDetalle> detalles = new ArrayList<>();
 
-    public void addDetalle(FacturaVentaDetalle detalle){
+    public void addDetalle(FacturaVentaDetalle detalle) {
         detalles.add(detalle);
         detalle.setFactura(this);
     }
-
-
 }

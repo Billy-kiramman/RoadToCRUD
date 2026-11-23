@@ -81,7 +81,6 @@ public class ArcaWsfeService {
         String observaciones = ArcaXml.mensajes(d, "Obs");
         String resultado = ArcaXml.ultimo(d, "Resultado");
 
-
         if (resultado == null) {
             throw new ArcaException("ARCA devolvió un error: " + (errores.isBlank() ? "respuesta vacía" : errores), null);
         }

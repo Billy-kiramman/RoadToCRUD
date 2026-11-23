@@ -38,6 +38,9 @@ export class SelectorModal {
         this.cfg.inputTexto.focus();
         void this.cargar(0);
     }
+    recargar() {
+        void this.cargar(0);
+    }
     mensaje(texto) {
         const tr = document.createElement("tr");
         const td = document.createElement("td");
@@ -47,6 +50,8 @@ export class SelectorModal {
         this.cfg.tbody.replaceChildren(tr);
     }
     async cargar(pagina) {
+        const cerrar = this.cfg.cerrarAlElegir ?? true;
+        const textoBoton = this.cfg.textoBoton ?? "Elegir";
         this.mensaje("Buscando...");
         try {
             const res = await this.cfg.buscar(this.texto, pagina);
@@ -58,17 +63,29 @@ export class SelectorModal {
             }
             res.contenido.forEach((item) => {
                 const tr = document.createElement("tr");
-                this.cfg.celdas(item).forEach((texto) => {
+                this.cfg.celdas(item).forEach((texto, i, todas) => {
                     const td = document.createElement("td");
-                    td.textContent = texto; // textContent evita XSS
+                    td.textContent = texto;
+                    if (i === todas.length - 1)
+                        td.classList.add("num");
                     tr.appendChild(td);
                 });
                 const btn = document.createElement("button");
                 btn.type = "button";
-                btn.textContent = "Elegir";
+                btn.textContent = textoBoton;
+                if (this.cfg.habilitado && !this.cfg.habilitado(item)) {
+                    btn.disabled = true;
+                    btn.title = this.cfg.tituloDeshabilitado ?? "";
+                }
                 btn.addEventListener("click", () => {
-                    this.cfg.dialog.close();
+                    if (cerrar) {
+                        this.cfg.dialog.close();
+                        this.cfg.alElegir(item);
+                        return;
+                    }
                     this.cfg.alElegir(item);
+                    btn.textContent = "✓ Agregado";
+                    window.setTimeout(() => { btn.textContent = textoBoton; }, 900);
                 });
                 const tdAccion = document.createElement("td");
                 tdAccion.appendChild(btn);

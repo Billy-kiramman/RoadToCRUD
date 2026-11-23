@@ -1,7 +1,9 @@
+
 package org.utn.facturacion.entity;
 
 import jakarta.persistence.*;
 import lombok.*;
+
 @Entity
 @Table(name = "cliente", schema = "modelo")
 @Getter
@@ -11,7 +13,7 @@ import lombok.*;
 @Builder
 @EqualsAndHashCode(callSuper = true)
 @ToString
-public class Cliente extends AuditoriaApp{
+public class Cliente extends AuditoriaApp {
 
     @Column(name = "cuitcuil", nullable = false)
     private String cuitCuil;
@@ -27,5 +29,14 @@ public class Cliente extends AuditoriaApp{
     @JoinColumn(name = "domicilio_id", nullable = false)
     private Domicilio domicilio;
 
+
+    @ManyToOne
+    @JoinColumn(name = "lista_precio_id")
+    private ListaPrecio listaPrecio;
+
+
+    @ManyToOne
+    @JoinColumn(name = "condicion_iva_id")
+    private CondicionIVA condicionIva;
 
 }

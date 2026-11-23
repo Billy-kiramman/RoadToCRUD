@@ -20,6 +20,8 @@ public class ArcaProperties {
     private String clavePrivadaPath;
     private String wsaaUrl = "https://wsaahomo.afip.gov.ar/ws/services/LoginCms";
     private String wsfeUrl = "https://wswhomo.afip.gov.ar/wsfev1/service.asmx";
+    private double limiteConsumidorFinal = 10_000_000;
+    private boolean permitirElegirTipo = false;
 
     public boolean esMonotributo() {
         return "MONOTRIBUTO".equalsIgnoreCase(condicionIva);

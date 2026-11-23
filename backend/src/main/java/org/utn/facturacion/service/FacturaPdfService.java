@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.utn.facturacion.arca.ArcaFacturacionService;
 import org.utn.facturacion.arca.ArcaFacturacionService.Documento;
 import org.utn.facturacion.arca.ArcaProperties;
+import org.utn.facturacion.entity.Articulo;
 import org.utn.facturacion.entity.Cliente;
 import org.utn.facturacion.entity.FacturaVenta;
 import org.utn.facturacion.entity.FacturaVentaDetalle;
@@ -117,23 +118,31 @@ public class FacturaPdfService {
 
     private PdfPTable datosCliente(FacturaVenta f) {
         Cliente c = f.getCliente();
+        Documento doc = ArcaFacturacionService.documentoDe(c);
+        boolean sinIdentificar = doc.tipo() == 99;
+
         String domicilio = c.getDomicilio() == null ? "-"
                 : c.getDomicilio().getNombreCalle() + " " + c.getDomicilio().getNumeroCalle();
 
         PdfPTable t = new PdfPTable(2);
         t.setWidthPercentage(100);
-        t.addCell(celda("Cliente: " + c.getDenominacion(), NORMAL, Element.ALIGN_LEFT, Rectangle.BOX));
-        t.addCell(celda("CUIT/CUIL: " + c.getCuitCuil(), NORMAL, Element.ALIGN_LEFT, Rectangle.BOX));
-        t.addCell(celda("Domicilio: " + domicilio, NORMAL, Element.ALIGN_LEFT, Rectangle.BOX));
-        t.addCell(celda("Condición IVA: " + f.getCondicionIva().getDenominacion(), NORMAL, Element.ALIGN_LEFT, Rectangle.BOX));
+        t.addCell(celda("Cliente: " + (sinIdentificar ? "A CONSUMIDOR FINAL" : c.getDenominacion()),
+                NORMAL, Element.ALIGN_LEFT, Rectangle.BOX));
+        t.addCell(celda("CUIT/CUIL/DNI: " + (sinIdentificar ? "-" : c.getCuitCuil()),
+                NORMAL, Element.ALIGN_LEFT, Rectangle.BOX));
+        t.addCell(celda("Domicilio: " + (sinIdentificar ? "-" : domicilio), NORMAL, Element.ALIGN_LEFT, Rectangle.BOX));
+        t.addCell(celda("Condición IVA: " + f.getCondicionIva().getDenominacion(),
+                NORMAL, Element.ALIGN_LEFT, Rectangle.BOX));
         return t;
     }
 
     private PdfPTable tablaDetalle(FacturaVenta f, boolean discrimina) {
         List<String> titulos = discrimina
-                ? List.of("Código", "Descripción", "Cant.", "Precio unit.", "Neto", "IVA 21%", "Subtotal")
-                : List.of("Código", "Descripción", "Cant.", "Precio unit.", "Subtotal");
-        float[] anchos = discrimina ? new float[]{10, 34, 8, 13, 11, 11, 13} : new float[]{12, 48, 10, 15, 15};
+                ? List.of("Código", "Descripción", "Cant.", "Precio unit.", "% Bonif.", "Neto", "IVA 21%", "Subtotal")
+                : List.of("Código", "Descripción", "Cant.", "Precio unit.", "% Bonif.", "Subtotal");
+        float[] anchos = discrimina
+                ? new float[]{9, 29, 7, 12, 8, 11, 11, 13}
+                : new float[]{10, 40, 8, 14, 10, 18};
 
         PdfPTable t = new PdfPTable(anchos);
         t.setWidthPercentage(100);
@@ -151,6 +160,7 @@ public class FacturaPdfService {
             fila.add(d.getDescripcion() != null ? d.getDescripcion() : d.getArticulo().getDenominacion());
             fila.add(String.valueOf((long) d.getCantidad()));
             fila.add(dinero(d.getPrecioUnitario()));
+            fila.add(dinero(d.getPorcentajeBonificacion()));
             if (discrimina) {
                 fila.add(dinero(d.getImporteNeto()));
                 fila.add(dinero(d.getImporteIva()));
@@ -237,7 +247,6 @@ public class FacturaPdfService {
         MatrixToImageWriter.writeToStream(matriz, "PNG", png);
         return png.toByteArray();
     }
-
 
 
     private PdfPCell celda(String texto, Font fuente, int alineacion, int borde) {

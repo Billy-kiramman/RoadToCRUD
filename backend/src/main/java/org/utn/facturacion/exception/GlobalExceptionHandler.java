@@ -10,9 +10,10 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
-import org.utn.facturacion.dto.ApiError;
 import org.utn.facturacion.arca.ArcaException;
 import org.utn.facturacion.arca.ArcaRechazoException;
+import org.utn.facturacion.dto.ApiError;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -43,12 +44,6 @@ public class GlobalExceptionHandler {
         return construir(HttpStatus.CONFLICT, ex.getMessage());
     }
 
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<ApiError> handleIntegridad(DataIntegrityViolationException ex) {
-        log.error("Violación de integridad de datos", ex);
-        return construir(HttpStatus.CONFLICT, "No se pudo guardar: los datos violan una restricción de la base de datos");
-    }
-
     @ExceptionHandler(ArcaRechazoException.class)
     public ResponseEntity<ApiError> handleRechazoArca(ArcaRechazoException ex) {
         return construir(HttpStatus.UNPROCESSABLE_ENTITY, ex.getMessage());   // 422
@@ -58,6 +53,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleErrorArca(ArcaException ex) {
         log.error("Error de comunicación con ARCA", ex);
         return construir(HttpStatus.BAD_GATEWAY, ex.getMessage());            // 502
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ApiError> handleIntegridad(DataIntegrityViolationException ex) {
+        log.error("Violación de integridad de datos", ex);
+        return construir(HttpStatus.CONFLICT, "No se pudo guardar: los datos violan una restricción de la base de datos");
     }
 
     @ExceptionHandler(Exception.class)

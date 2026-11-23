@@ -23,6 +23,8 @@ public class FacturaRequestDTO {
     @NotNull(message = "El tipo de moneda es obligatirio")
     private Long tipoMonedaId;
 
+    private Integer tipoComprobante;
+
     @Size(max = 255, message = "Las observaciones no pueden superar los 255 caracteres.")
     private String observaciones;
 
