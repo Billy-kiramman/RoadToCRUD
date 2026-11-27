@@ -1,18 +1,18 @@
 import type {
-    ArticuloOpcionDTO,
     ClienteOpcionDTO,
+    ClienteRequestDTO,
+    ConsumidorFinalDTO,
     ErrorResponseDTO,
     FacturaEdicionDTO,
     FacturaEstadoRequestDTO,
     FacturaFiltrosDTO,
     FacturaReporteDTO,
     FacturaRequestDTO,
-    OpcionDTO,
-    PaginaDTO,
-    TipoComprobanteDTO,
-    ClienteRequestDTO,
     ListaOpcionDTO,
-    OpcionesTipoDTO
+    ListaPrecioArticuloDTO,
+    OpcionDTO,
+    OpcionesTipoDTO,
+    PaginaDTO
 } from "../models/factura.dto.js";
 
 export class ApiError extends Error {
@@ -70,7 +70,6 @@ export class FacturaService {
     }
 
     
-
     buscarFacturas(filtros: FacturaFiltrosDTO = {}, pagina = 0, tamanio = 10): Promise<PaginaDTO<FacturaReporteDTO>> {
         const params = new URLSearchParams({ page: String(pagina), size: String(tamanio) });
 
@@ -117,19 +116,29 @@ export class FacturaService {
         return response.blob();
     }
 
-    
+   
 
     buscarClientes(texto: string, pagina = 0, tamanio = 8): Promise<PaginaDTO<ClienteOpcionDTO>> {
         const params = new URLSearchParams({ texto, page: String(pagina), size: String(tamanio) });
         return this.request<PaginaDTO<ClienteOpcionDTO>>(`${this.baseUrl}/catalogos/clientes/buscar?${params.toString()}`);
     }
 
-    obtenerConsumidorFinal(): Promise<ClienteOpcionDTO> {
-        return this.request<ClienteOpcionDTO>(`${this.baseUrl}/catalogos/clientes/consumidor-final`);
+    crearCliente(cliente: ClienteRequestDTO): Promise<ClienteOpcionDTO> {
+        return this.request<ClienteOpcionDTO>(`${this.baseUrl}/clientes`, this.json("POST", cliente));
     }
+
+    obtenerConsumidorFinal(): Promise<ConsumidorFinalDTO> {
+        return this.request<ConsumidorFinalDTO>(`${this.baseUrl}/catalogos/consumidor-final`);
+    }
+
+    
 
     obtenerListasPrecio(): Promise<ListaOpcionDTO[]> {
         return this.request<ListaOpcionDTO[]>(`${this.baseUrl}/catalogos/listas-precio`);
+    }
+
+    obtenerRubros(): Promise<OpcionDTO[]> {
+        return this.request<OpcionDTO[]>(`${this.baseUrl}/catalogos/rubros`);
     }
 
     buscarArticulos(
@@ -138,7 +147,7 @@ export class FacturaService {
         texto: string,
         pagina = 0,
         tamanio = 10
-    ): Promise<PaginaDTO<ArticuloOpcionDTO>> {
+    ): Promise<PaginaDTO<ListaPrecioArticuloDTO>> {
         const params = new URLSearchParams({
             listaPrecioId: String(listaPrecioId),
             rubroId: String(rubroId),
@@ -146,16 +155,19 @@ export class FacturaService {
             page: String(pagina),
             size: String(tamanio)
         });
-        return this.request<PaginaDTO<ArticuloOpcionDTO>>(`${this.baseUrl}/catalogos/articulos/buscar?${params.toString()}`);
+        return this.request<PaginaDTO<ListaPrecioArticuloDTO>>(
+            `${this.baseUrl}/catalogos/articulos/buscar?${params.toString()}`);
     }
 
-    obtenerPrecios(listaPrecioId: number, articuloIds: number[]): Promise<ArticuloOpcionDTO[]> {
+    obtenerPrecios(listaPrecioId: number, articuloIds: number[]): Promise<ListaPrecioArticuloDTO[]> {
         const params = new URLSearchParams({
             listaPrecioId: String(listaPrecioId),
             articuloIds: articuloIds.join(",")
         });
-        return this.request<ArticuloOpcionDTO[]>(`${this.baseUrl}/catalogos/precios?${params.toString()}`);
+        return this.request<ListaPrecioArticuloDTO[]>(`${this.baseUrl}/catalogos/precios?${params.toString()}`);
     }
+
+    
 
     obtenerTiposComprobante(condicionIvaId: number): Promise<OpcionesTipoDTO> {
         return this.request<OpcionesTipoDTO>(
@@ -173,14 +185,4 @@ export class FacturaService {
     obtenerTiposMoneda(): Promise<OpcionDTO[]> {
         return this.request<OpcionDTO[]>(`${this.baseUrl}/catalogos/tipos-moneda`);
     }
-    obtenerRubros(): Promise<OpcionDTO[]> {
-        return this.request<OpcionDTO[]>(`${this.baseUrl}/catalogos/rubros`);
-    }
-
-    crearCliente(cliente: ClienteRequestDTO): Promise<ClienteOpcionDTO> {
-        return this.request<ClienteOpcionDTO>(`${this.baseUrl}/clientes`, this.json("POST", cliente));
-    }
-    
 }
-
-

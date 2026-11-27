@@ -43,6 +43,9 @@ main {
 }
 
 
+[hidden] { display: none !important; }
+
+
 .encabezado {
     background: linear-gradient(135deg, var(--verde-900), var(--verde-700));
     color: #fff;
@@ -116,6 +119,32 @@ h3 {
 }
 
 .ancho { grid-column: 1 / -1; }
+
+
+.filtros {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: 14px;
+    align-items: end;
+}
+
+.f-numero   { grid-column: span 2; }
+.f-desde    { grid-column: span 2; }
+.f-hasta    { grid-column: span 2; }
+.f-cliente  { grid-column: span 6; }
+.f-informada { grid-column: span 3; }
+.f-estado   { grid-column: span 3; }
+.f-acciones { grid-column: span 6; justify-content: flex-end; }
+
+
+.form-factura {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+    align-items: end;
+}
+
+.span-2 { grid-column: span 2; }
 
 label,
 .campo {
@@ -234,6 +263,9 @@ button:disabled {
     flex-wrap: wrap;
 }
 
+.pie-form { margin-top: 16px; }
+
+
 .scroll {
     overflow-x: auto;
     border: 1px solid var(--borde);
@@ -280,7 +312,9 @@ td .acciones { flex-wrap: nowrap; }
 
 #tablaFacturas td:nth-child(2) { white-space: nowrap; }
 
-#tablaItems input[type="number"] { width: 100px; }
+
+#tablaItems select { min-width: 150px; width: auto; }
+#tablaItems input[type="number"] { width: 90px; }
 
 
 td[colspan] {
@@ -311,6 +345,8 @@ small.sub { color: var(--texto-suave); font-size: .72rem; }
     font-size: 1.4rem;
 }
 
+.total-final { color: var(--verde-800); font-weight: 600; }
+
 
 .info-tipo {
     margin: 14px 0 0;
@@ -331,6 +367,7 @@ small.sub { color: var(--texto-suave); font-size: .72rem; }
     border-left-color: #c58a00;
     color: #7a5200;
 }
+
 
 .badge {
     display: inline-block;
@@ -452,12 +489,19 @@ dialog.modal::backdrop { background: rgba(15, 61, 42, .45); backdrop-filter: blu
     margin-bottom: 8px;
 }
 
-.barra-modal label { min-width: 200px; }
+.barra-modal label { min-width: 180px; }
 
 .barra-modal .busqueda { flex: 1; min-width: 220px; margin-bottom: 0; }
 
 dialog.modal .scroll { max-height: 46vh; overflow-y: auto; }
 
+
+@media (max-width: 900px) {
+    .filtros > * { grid-column: 1 / -1; }
+    .f-acciones { justify-content: flex-start; }
+    .form-factura { grid-template-columns: 1fr; }
+    .span-2 { grid-column: auto; }
+}
 
 @media (max-width: 640px) {
     main { padding: 16px 10px 32px; }
@@ -468,133 +512,4 @@ dialog.modal .scroll { max-height: 46vh; overflow-y: auto; }
 
 @media (prefers-reduced-motion: reduce) {
     * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-}
-
-[hidden] { display: none !important; }
-
-.pie-form { margin-top: 16px; }
-
-[hidden] { display: none !important; }
-
-
-.form-factura {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 16px 20px;
-    align-items: start;
-}
-.form-factura label,
-.form-factura .campo {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin: 0;
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: #4b5563;
-}
-.form-factura input,
-.form-factura select {
-    width: 100%;
-    height: 42px;
-    box-sizing: border-box;
-}
-.form-factura .span-2 { grid-column: span 2; }
-.form-factura .campo-selector { display: flex; gap: 8px; }
-.form-factura .campo-selector input { flex: 1; min-width: 0; }
-.form-factura .campo-selector button { white-space: nowrap; }
-@media (max-width: 800px) {
-    .form-factura { grid-template-columns: 1fr; }
-    .form-factura .span-2 { grid-column: auto; }
-}
-
-
-.totales {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px 28px;
-}
-.totales .total-final { margin-left: auto; }
-
-.barra-modal {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 12px;
-}
-.barra-modal label {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    width: 100%;
-    max-width: 320px;
-    text-align: center;
-}
-.barra-modal select { width: 100%; text-align: center; text-align-last: center; }
-.barra-modal .busqueda { width: 100%; }
-
-.filtros {
-    display: grid;
-    grid-template-columns: repeat(12, minmax(0, 1fr));
-    gap: 16px 20px;
-    align-items: end;
-}
-.filtros label,
-.filtros .campo {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin: 0;
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: #4b5563;
-}
-.filtros input,
-.filtros select {
-    width: 100%;
-    height: 42px;
-    box-sizing: border-box;
-}
-.filtros .f-numero { grid-column: span 4; }
-.filtros .f-desde  { grid-column: span 4; }
-.filtros .f-hasta  { grid-column: span 4; }
-
-.filtros .f-cliente { grid-column: 1 / -1; }
-.filtros .f-cliente .campo-selector {
-    display: flex;
-    gap: 8px;
-}
-.filtros .f-cliente .campo-selector input {
-    flex: 1;
-    min-width: 0;
-}
-.filtros .f-cliente .campo-selector button {
-    white-space: nowrap;
-    height: 42px;
-}
-
-.filtros .f-informada { grid-column: span 3; }
-.filtros .f-estado    { grid-column: span 3; }
-.filtros .f-acciones  {
-    grid-column: span 6;
-    display: flex;
-    gap: 10px;
-    justify-content: flex-end;
-}
-.filtros .f-acciones button {
-    height: 42px;
-    white-space: nowrap;
-}
-
-@media (max-width: 800px) {
-    .filtros .f-numero,
-    .filtros .f-desde,
-    .filtros .f-hasta,
-    .filtros .f-informada,
-    .filtros .f-estado,
-    .filtros .f-acciones { grid-column: 1 / -1; }
-    .filtros .f-acciones { justify-content: stretch; }
 }

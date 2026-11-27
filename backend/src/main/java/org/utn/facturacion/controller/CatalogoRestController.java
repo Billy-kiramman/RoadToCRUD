@@ -8,17 +8,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.utn.facturacion.arca.ArcaFacturacionService;
-import org.utn.facturacion.config.ConsumidorFinalInitializer;
 import org.utn.facturacion.dto.*;
 import org.utn.facturacion.entity.Cliente;
 import org.utn.facturacion.entity.ListaPrecioArticulo;
 import org.utn.facturacion.exception.ResourceNotFoundException;
 import org.utn.facturacion.repository.*;
-import org.springframework.data.domain.Page;
-import org.utn.facturacion.entity.Articulo;
-import java.util.HashMap;
-import java.util.Map;
-import org.springframework.beans.factory.annotation.Value;
 
 import java.util.Collection;
 import java.util.Comparator;
@@ -30,6 +24,8 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CatalogoRestController {
 
+    private static final int CODIGO_ARCA_CONSUMIDOR_FINAL = 5;
+
     private final ClienteRepository clienteRepository;
     private final CondicionIVARepository condicionIVARepository;
     private final PuntoVentaRepository puntoVentaRepository;
@@ -38,7 +34,8 @@ public class CatalogoRestController {
     private final ListaPrecioArticuloRepository listaPrecioArticuloRepository;
     private final RubroRepository rubroRepository;
     private final ArcaFacturacionService arca;
-    private final ArticuloRepository articuloRepository;
+
+
 
     @GetMapping("/clientes/buscar")
     public PaginaDTO<ClienteOpcionDTO> buscarClientes(
@@ -52,11 +49,13 @@ public class CatalogoRestController {
                 this::aOpcion);
     }
 
-    @GetMapping("/clientes/consumidor-final")
-    public ClienteOpcionDTO consumidorFinal() {
-        return clienteRepository.findFirstByDenominacionIgnoreCase(ConsumidorFinalInitializer.DENOMINACION)
-                .map(this::aOpcion)
-                .orElseThrow(() -> new ResourceNotFoundException("No existe el cliente Consumidor Final"));
+
+    @GetMapping("/consumidor-final")
+    public ConsumidorFinalDTO consumidorFinal() {
+        Long condicionId = condicionIVARepository.findFirstByCodigoAfip(CODIGO_ARCA_CONSUMIDOR_FINAL)
+                .map(c -> c.getId())
+                .orElse(null);
+        return new ConsumidorFinalDTO(condicionId);
     }
 
     private ClienteOpcionDTO aOpcion(Cliente c) {
@@ -91,49 +90,34 @@ public class CatalogoRestController {
 
 
     @GetMapping("/articulos/buscar")
-    public PaginaDTO<ArticuloOpcionDTO> buscarArticulos(
-            @RequestParam(defaultValue = "0") Long listaPrecioId,
+    public PaginaDTO<ListaPrecioArticuloDTO> buscarArticulos(
+            @RequestParam Long listaPrecioId,
             @RequestParam(defaultValue = "0") Long rubroId,
             @RequestParam(defaultValue = "") String texto,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) {
 
-        var pageable = PageRequest.of(
-                Math.max(page, 0),
-                Math.min(Math.max(size, 1), 50),
-                Sort.by("denominacion"));
-
-        Page<Articulo> pagina = articuloRepository.buscar(rubroId, texto.trim(), pageable);
-
-        // precios vigentes de ESTA página, en una sola consulta
-        Map<Long, Double> precios = new HashMap<>();
-        if (listaPrecioId != 0 && !pagina.isEmpty()) {
-            List<Long> ids = pagina.getContent().stream().map(Articulo::getId).toList();
-            listaPrecioArticuloRepository.buscarVigentes(listaPrecioId, ids)
-                    .forEach(l -> precios.put(l.getArticulo().getId(), l.getPrecioVenta()));
-        }
-
-        return PaginaDTO.de(pagina, a -> new ArticuloOpcionDTO(
-                a.getId(),
-                a.getCodigo(),
-                a.getDenominacion(),
-                a.getRubro() == null ? "" : a.getRubro().getDenominacion(),
-                precios.get(a.getId())));   // null = sin precio en esa lista
+        var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 50),
+                Sort.by("articulo.denominacion"));
+        return PaginaDTO.de(
+                listaPrecioArticuloRepository.buscar(listaPrecioId, rubroId, texto.trim(), pageable),
+                this::aOpcionArticulo);
     }
 
 
     @GetMapping("/precios")
-    public List<ArticuloOpcionDTO> precios(@RequestParam Long listaPrecioId,
-                                           @RequestParam Collection<Long> articuloIds) {
+    public List<ListaPrecioArticuloDTO> precios(@RequestParam Long listaPrecioId,
+                                                @RequestParam Collection<Long> articuloIds) {
         return listaPrecioArticuloRepository.buscarVigentes(listaPrecioId, articuloIds).stream()
                 .map(this::aOpcionArticulo)
                 .toList();
     }
 
-    private ArticuloOpcionDTO aOpcionArticulo(ListaPrecioArticulo lpa) {
+    private ListaPrecioArticuloDTO aOpcionArticulo(ListaPrecioArticulo lpa) {
         var articulo = lpa.getArticulo();
-        return new ArticuloOpcionDTO(
-                articulo.getId(), articulo.getCodigo(), articulo.getDenominacion(),
+        return new ListaPrecioArticuloDTO(
+                lpa.getId(), lpa.getListaPrecio().getId(), articulo.getId(),
+                articulo.getCodigo(), articulo.getDenominacion(),
                 articulo.getRubro() == null ? "" : articulo.getRubro().getDenominacion(),
                 lpa.getPrecioVenta());
     }

@@ -1,18 +1,16 @@
-export type TipoCliente = "MINORISTA" | "MAYORISTA";
-
 export interface FacturaDetalleRequestDTO {
     listaPrecioArticuloId: number;
     cantidad: number;
 }
 
 export interface FacturaRequestDTO {
-    clienteId?: number | null;
+    clienteId: number | null;          
     condicionIvaId: number;
     puntoVentaId: number;
     tipoMonedaId: number;
+    tipoComprobante?: number | null;
     observaciones?: string;
     detalles: FacturaDetalleRequestDTO[];
-    tipoComprobante: number | null;
 }
 
 export interface FacturaEstadoRequestDTO {
@@ -55,9 +53,9 @@ export interface PaginaDTO<T> {
 }
 
 export interface ItemEdicionDTO {
-    listaPrecioArticuloId: number;   // goes back to the backend on save
-    articuloId: number;              // needed to change the price list of the line
-    listaPrecioId: number;           // needed for the list discount
+    listaPrecioArticuloId: number;
+    listaPrecioId: number;
+    articuloId: number;
     codigo: string;
     denominacion: string;
     precioUnitario: number;
@@ -70,15 +68,14 @@ export interface FacturaEdicionDTO {
     puntoVentaNumero: number;
     estado: string;
     informada: boolean;
-    clienteId: number;
+    clienteId: number | null;
     clienteDenominacion: string;
     condicionIvaId: number;
     puntoVentaId: number;
     tipoMonedaId: number;
-    listaPrecioId: number | null;
+    tipoComprobante: number | null;
     observaciones: string | null;
     detalles: ItemEdicionDTO[];
-    tipoComprobante: number | null;
 }
 
 export interface OpcionDTO {
@@ -94,13 +91,14 @@ export interface ClienteOpcionDTO {
     condicionIvaId: number | null;
 }
 
-export interface ArticuloOpcionDTO {
-    listaPrecioArticuloId: number;
+export interface ListaPrecioArticuloDTO {
+    id: number;               
+    listaPrecioId: number;
     articuloId: number;
     codigo: string;
     denominacion: string;
     rubro: string;
-    precioVenta: number | null;
+    precioVenta: number;
 }
 
 export interface TipoComprobanteDTO {
@@ -109,10 +107,10 @@ export interface TipoComprobanteDTO {
     descripcion: string;
 }
 
-export interface ErrorResponseDTO {
-    status: number;
-    message: string;
-    errores?: Record<string, string>;
+export interface OpcionesTipoDTO {
+    elegible: boolean;
+    sugerido: number;
+    opciones: TipoComprobanteDTO[];
 }
 
 export interface ListaOpcionDTO {
@@ -122,19 +120,23 @@ export interface ListaOpcionDTO {
     descuento: number;
 }
 
-export interface OpcionesTipoDTO {
-    elegible: boolean;
-    sugerido: number;
-    opciones: TipoComprobanteDTO[];
+export interface ConsumidorFinalDTO {
+    condicionIvaId: number | null;
 }
 
 export interface ClienteRequestDTO {
     denominacion: string;
     cuitCuil: string;
     condicionIvaId: number;
-    email?: string;
+    email: string;
     telefono?: string;
     celular?: string;
     calle: string;
     numeroCalle: string;
+}
+
+export interface ErrorResponseDTO {
+    status: number;
+    message: string;
+    errores?: Record<string, string>;
 }

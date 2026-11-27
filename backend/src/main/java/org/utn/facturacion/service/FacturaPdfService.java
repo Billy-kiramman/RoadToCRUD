@@ -118,19 +118,17 @@ public class FacturaPdfService {
 
     private PdfPTable datosCliente(FacturaVenta f) {
         Cliente c = f.getCliente();
-        Documento doc = ArcaFacturacionService.documentoDe(c);
-        boolean sinIdentificar = doc.tipo() == 99;
 
-        String domicilio = c.getDomicilio() == null ? "-"
+        String nombre = c == null ? "A CONSUMIDOR FINAL" : c.getDenominacion();
+        String documento = c == null ? "-" : c.getCuitCuil();
+        String domicilio = (c == null || c.getDomicilio() == null) ? "-"
                 : c.getDomicilio().getNombreCalle() + " " + c.getDomicilio().getNumeroCalle();
 
         PdfPTable t = new PdfPTable(2);
         t.setWidthPercentage(100);
-        t.addCell(celda("Cliente: " + (sinIdentificar ? "A CONSUMIDOR FINAL" : c.getDenominacion()),
-                NORMAL, Element.ALIGN_LEFT, Rectangle.BOX));
-        t.addCell(celda("CUIT/CUIL/DNI: " + (sinIdentificar ? "-" : c.getCuitCuil()),
-                NORMAL, Element.ALIGN_LEFT, Rectangle.BOX));
-        t.addCell(celda("Domicilio: " + (sinIdentificar ? "-" : domicilio), NORMAL, Element.ALIGN_LEFT, Rectangle.BOX));
+        t.addCell(celda("Cliente: " + nombre, NORMAL, Element.ALIGN_LEFT, Rectangle.BOX));
+        t.addCell(celda("CUIT/CUIL/DNI: " + documento, NORMAL, Element.ALIGN_LEFT, Rectangle.BOX));
+        t.addCell(celda("Domicilio: " + domicilio, NORMAL, Element.ALIGN_LEFT, Rectangle.BOX));
         t.addCell(celda("Condición IVA: " + f.getCondicionIva().getDenominacion(),
                 NORMAL, Element.ALIGN_LEFT, Rectangle.BOX));
         return t;
@@ -156,8 +154,9 @@ public class FacturaPdfService {
 
         for (FacturaVentaDetalle d : f.getDetalles()) {
             List<String> fila = new ArrayList<>();
-            fila.add(d.getArticulo().getCodigo());
-            fila.add(d.getDescripcion() != null ? d.getDescripcion() : d.getArticulo().getDenominacion());
+            Articulo art = d.getListaPrecioArticulo().getArticulo();
+            fila.add(art.getCodigo());
+            fila.add(d.getDescripcion() != null ? d.getDescripcion() : art.getDenominacion());
             fila.add(String.valueOf((long) d.getCantidad()));
             fila.add(dinero(d.getPrecioUnitario()));
             fila.add(dinero(d.getPorcentajeBonificacion()));

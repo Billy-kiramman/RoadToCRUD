@@ -14,12 +14,11 @@ import java.util.Optional;
 public interface ListaPrecioArticuloRepository extends JpaRepository<ListaPrecioArticulo, Long> {
 
 
-    @Query("SELECT l FROM ListaPrecioArticulo l " +
-            "WHERE l.articulo.id = :articuloId AND l.listaPrecio.id = :listaId " +
-            "AND (l.fechaBaja IS NULL OR l.fechaBaja > CURRENT_TIMESTAMP)")
-    Optional<ListaPrecioArticulo> buscarVigente(@Param("articuloId") Long articuloId,
-                                                @Param("listaId") Long listaId);
-
+    @Query("SELECT l FROM ListaPrecioArticulo l JOIN l.articulo a " +
+            "WHERE l.id = :id " +
+            "AND (l.fechaBaja IS NULL OR l.fechaBaja > CURRENT_TIMESTAMP) " +
+            "AND (a.fechaBaja IS NULL OR a.fechaBaja > CURRENT_TIMESTAMP)")
+    Optional<ListaPrecioArticulo> buscarVigentePorId(@Param("id") Long id);
 
 
     @Query("SELECT l FROM ListaPrecioArticulo l JOIN l.articulo a " +

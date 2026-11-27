@@ -12,12 +12,11 @@ import lombok.*;
 @Builder
 @EqualsAndHashCode(callSuper = true)
 @ToString
-public class Marca extends AuditoriaApp{
+public class Marca extends AuditoriaApp {
+
     @Column(nullable = false)
-    private String demonicion;
+    private String denominacion;
 
     @Column(nullable = false)
     private Integer codigo;
-
-
 }

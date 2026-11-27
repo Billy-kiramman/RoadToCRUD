@@ -35,7 +35,9 @@ public class ArcaFacturacionService {
     public record TipoComprobante(int codigo, String letra, String descripcion) {}
 
 
+
     public static Documento documentoDe(Cliente cliente) {
+        if (cliente == null) return new Documento(99, 0);
         String limpio = cliente.getCuitCuil() == null ? "" : cliente.getCuitCuil().replaceAll("\\D", "");
         if (limpio.length() == 11) return new Documento(80, Long.parseLong(limpio));
         if (limpio.length() >= 7 && limpio.length() <= 8) return new Documento(96, Long.parseLong(limpio));

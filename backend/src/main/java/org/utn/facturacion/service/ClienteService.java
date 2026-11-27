@@ -33,7 +33,8 @@ public class ClienteService {
 
         Contacto contacto = new Contacto();
         contacto.setEmail(dto.getEmail().trim());
-        contacto.setTelefono(dto.getTelefono() == null || dto.getTelefono().isBlank() ? null : dto.getTelefono().trim());
+        contacto.setTelefono(vacioANulo(dto.getTelefono()));
+        contacto.setCelular(vacioANulo(dto.getCelular()));
         em.persist(contacto);
 
         Domicilio domicilio = new Domicilio();
@@ -57,6 +58,10 @@ public class ClienteService {
 
         return new ClienteOpcionDTO(cliente.getId(), cliente.getDenominacion(), cliente.getCuitCuil(),
                 null, condicion.getId());
+    }
+
+    private String vacioANulo(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 
     private void validarDocumento(String doc, int condicionArca) {

@@ -89,11 +89,17 @@ export class FacturaService {
         const params = new URLSearchParams({ texto, page: String(pagina), size: String(tamanio) });
         return this.request(`${this.baseUrl}/catalogos/clientes/buscar?${params.toString()}`);
     }
+    crearCliente(cliente) {
+        return this.request(`${this.baseUrl}/clientes`, this.json("POST", cliente));
+    }
     obtenerConsumidorFinal() {
-        return this.request(`${this.baseUrl}/catalogos/clientes/consumidor-final`);
+        return this.request(`${this.baseUrl}/catalogos/consumidor-final`);
     }
     obtenerListasPrecio() {
         return this.request(`${this.baseUrl}/catalogos/listas-precio`);
+    }
+    obtenerRubros() {
+        return this.request(`${this.baseUrl}/catalogos/rubros`);
     }
     buscarArticulos(listaPrecioId, rubroId, texto, pagina = 0, tamanio = 10) {
         const params = new URLSearchParams({
@@ -123,12 +129,6 @@ export class FacturaService {
     }
     obtenerTiposMoneda() {
         return this.request(`${this.baseUrl}/catalogos/tipos-moneda`);
-    }
-    obtenerRubros() {
-        return this.request(`${this.baseUrl}/catalogos/rubros`);
-    }
-    crearCliente(cliente) {
-        return this.request(`${this.baseUrl}/clientes`, this.json("POST", cliente));
     }
 }
 //# sourceMappingURL=FacturaService.js.map

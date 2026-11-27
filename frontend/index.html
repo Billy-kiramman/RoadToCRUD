@@ -73,8 +73,10 @@
                 <div class="campo span-2">
                     <span class="etiqueta">Cliente *</span>
                     <div class="campo-selector">
-                        <input type="text" id="clienteForm" readonly placeholder="Elegí un cliente">
+                        <input type="text" id="clienteForm" readonly placeholder="Consumidor Final (sin identificar)">
                         <button type="button" id="btnClienteForm" class="secundario">Buscar cliente</button>
+                        <button type="button" id="btnClienteCF" class="secundario"
+                                title="Volver a Consumidor Final">Consumidor Final</button>
                     </div>
                 </div>
                 <label>Condición IVA *
@@ -127,7 +129,7 @@
 
             <div class="totales">
                 <span>Subtotal: $ <span id="totalSubtotal">0,00</span></span>
-                <span><span id="etiquetaDescuento">Descuento</span>: $ <span id="totalDescuento">0,00</span></span>
+                <span>Descuento: $ <span id="totalDescuento">0,00</span></span>
                 <span>Neto: $ <span id="totalNeto">0,00</span></span>
                 <span>IVA 21%: $ <span id="totalIva">0,00</span></span>
                 <span class="total-final">Total: $ <strong id="totalGeneral">0,00</strong></span>
@@ -266,6 +268,7 @@
         </form>
     </div>
 </dialog>
+
 <script type="module" src="./dist/app.js"></script>
 </body>
 

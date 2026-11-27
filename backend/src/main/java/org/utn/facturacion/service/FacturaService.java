@@ -25,6 +25,7 @@ public class FacturaService {
 
     private static final double IVA = 0.21;
     private static final Long USUARIO_SISTEMA_ID = 1L;
+    private static final String CONSUMIDOR_FINAL = "Consumidor Final";
     private static final String ESTADO_BORRADOR = "BORRADOR";
     private static final String ESTADO_EMITIDA = "EMITIDA";
     private static final String ESTADO_ANULADA = "ANULADA";
@@ -58,8 +59,6 @@ public class FacturaService {
     private final ArcaFacturacionService arca;
 
 
-
-
     private record Where(String clausula, Map<String, Object> params) {}
 
     private Where armarWhere(FacturaFiltroDTO fl) {
@@ -75,7 +74,7 @@ public class FacturaService {
             p.put("fechaDesde", fl.fechaDesde());
         }
         if (fl.fechaHasta() != null) {
-            w.append(" AND f.fechaEmision < :fechaHasta");
+            w.append(" AND f.fechaEmision < :fechaHasta");   // hasta el final del día elegido
             p.put("fechaHasta", new Date(fl.fechaHasta().getTime() + 24L * 60 * 60 * 1000));
         }
         if (fl.clienteId() != null) {
@@ -114,27 +113,24 @@ public class FacturaService {
     @Transactional(readOnly = true)
     public FacturaEdicionDTO obtenerFactura(Long id) {
         FacturaVenta f = buscarFactura(id);
-
-        Long listaPrecioId = f.getDetalles().isEmpty() ? null
-                : f.getDetalles().get(0).getListaPrecioArticulo().getListaPrecio().getId();
+        Cliente c = f.getCliente();   // null = Consumidor Final
 
         return new FacturaEdicionDTO(
                 f.getId(), f.getNumero(), f.getPuntoVenta().getNumero(), f.getEstado(), esInformada(f),
-                f.getCliente().getId(), f.getCliente().getDenominacion(),
-                f.getCondicionIva().getId(), f.getPuntoVenta().getId(), f.getTipoMoneda().getId(), listaPrecioId,
+                c == null ? null : c.getId(),
+                c == null ? CONSUMIDOR_FINAL : c.getDenominacion(),
+                f.getCondicionIva().getId(), f.getPuntoVenta().getId(), f.getTipoMoneda().getId(),
                 f.getTipoComprobante(),
                 f.getObservaciones(),
                 f.getDetalles().stream()
                         .map(d -> {
+                            // detalle -> listaPrecioArticulo -> articulo / lista
                             ListaPrecioArticulo lpa = d.getListaPrecioArticulo();
+                            Articulo art = lpa.getArticulo();
                             return new FacturaEdicionDTO.ItemDTO(
-                                    lpa.getId(),                          // listaPrecioArticuloId
-                                    lpa.getArticulo().getId(),            // articuloId
-                                    lpa.getArticulo().getCodigo(),
-                                    lpa.getArticulo().getDenominacion(),
-                                    d.getPrecioUnitario(),
-                                    d.getCantidad(),
-                                    lpa.getListaPrecio().getId());        // listaPrecioId
+                                    lpa.getId(), lpa.getListaPrecio().getId(), art.getId(),
+                                    art.getCodigo(), art.getDenominacion(),
+                                    d.getPrecioUnitario(), d.getCantidad());
                         })
                         .toList());
     }
@@ -270,6 +266,8 @@ public class FacturaService {
         facturaVentaRepository.delete(f);   // los detalles se borran por cascade
     }
 
+
+
     private boolean esInformada(FacturaVenta f) {
         return f.getCae() != null && !f.getCae().isBlank();
     }
@@ -294,8 +292,13 @@ public class FacturaService {
                 .orElseThrow(() -> new ResourceNotFoundException("Condición IVA " + dto.getCondicionIvaId() + " no encontrada"));
         TipoMoneda tm = tipoMonedaRepository.findById(dto.getTipoMonedaId())
                 .orElseThrow(() -> new ResourceNotFoundException("Tipo de moneda " + dto.getTipoMonedaId() + " no encontrado"));
-        Cliente cliente = clienteRepository.findById(dto.getClienteId())
-                .orElseThrow(() -> new ResourceNotFoundException("Cliente " + dto.getClienteId() + " no encontrado"));
+
+
+        Cliente cliente = null;
+        if (dto.getClienteId() != null) {
+            cliente = clienteRepository.findById(dto.getClienteId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Cliente " + dto.getClienteId() + " no encontrado"));
+        }
 
         factura.setPuntoVenta(pv);
         factura.setCondicionIva(ci);
@@ -305,26 +308,17 @@ public class FacturaService {
         factura.setTipoComprobante(arca.validarTipoElegido(dto.getTipoComprobante(), ci.getCodigoAfip()));
     }
 
+
     private void armarDetalles(FacturaVenta factura, List<FacturaDetalleRequestDTO> detallesDTO) {
         for (FacturaDetalleRequestDTO detalleDTO : detallesDTO) {
             ListaPrecioArticulo lpa = listaPrecioArticuloRepository
-                    .findById(detalleDTO.getListaPrecioArticuloId())
+                    .buscarVigentePorId(detalleDTO.getListaPrecioArticuloId())
                     .orElseThrow(() -> new ResourceNotFoundException(
-                            "Precio de lista " + detalleDTO.getListaPrecioArticuloId() + " no encontrado"));
+                            "El precio de lista " + detalleDTO.getListaPrecioArticuloId()
+                                    + " no existe o fue dado de baja"));
 
-            if (lpa.getFechaBaja() != null) {
-                throw new IllegalStateException(
-                        "El artículo " + lpa.getArticulo().getCodigo() + " ya no tiene precio vigente en "
-                                + lpa.getListaPrecio().getDenominacion());
-            }
-
-            Articulo art = lpa.getArticulo();
             ListaPrecio lista = lpa.getListaPrecio();
-
-            // El tipo de venta de ESTE renglón define el descuento: solo la lista MAYORISTA bonifica
-            double descuento = "MAYORISTA".equalsIgnoreCase(lista.getTipo()) && lista.getPorcentajeDescuento() != null
-                    ? lista.getPorcentajeDescuento()
-                    : 0.0;
+            double descuento = lista.getPorcentajeDescuento() == null ? 0.0 : lista.getPorcentajeDescuento();
 
             double precio = lpa.getPrecioVenta();
             double bruto = precio * detalleDTO.getCantidad();
@@ -333,9 +327,9 @@ public class FacturaService {
 
             FacturaVentaDetalle detalle = new FacturaVentaDetalle();
             detalle.setListaPrecioArticulo(lpa);
-            detalle.setDescripcion(art.getDenominacion());
+            detalle.setDescripcion(lpa.getArticulo().getDenominacion());
             detalle.setCantidad(detalleDTO.getCantidad());
-            detalle.setPrecioUnitario(precio);
+            detalle.setPrecioUnitario(precio);                 // precio congelado
             detalle.setPorcentajeBonificacion(descuento);
             detalle.setImporteNeto(neto);
             detalle.setImporteIva(iva);
@@ -344,7 +338,6 @@ public class FacturaService {
             factura.addDetalle(detalle);
         }
     }
-
 
     private double calcularTotal(FacturaVenta factura) {
         return redondear(factura.getDetalles().stream()
@@ -367,7 +360,8 @@ public class FacturaService {
     private FacturaReporteDTO toReporte(FacturaVenta f) {
         return new FacturaReporteDTO(
                 f.getId(), f.getNumero(), f.getPuntoVenta().getNumero(), f.getFechaEmision(),
-                f.getCliente().getDenominacion(), f.getCondicionIva().getDenominacion(),
+                f.getCliente() == null ? CONSUMIDOR_FINAL : f.getCliente().getDenominacion(),
+                f.getCondicionIva().getDenominacion(),
                 f.getPuntoVenta().getDescripcion(), f.getImporteTotal(), f.getDetalles().size(),
                 f.getEstado(), f.getCae(), f.getCaeFechaVencimiento(), f.getMotivoRechazo());
     }

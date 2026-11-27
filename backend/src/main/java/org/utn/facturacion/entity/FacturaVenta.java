@@ -1,4 +1,3 @@
-
 package org.utn.facturacion.entity;
 
 import jakarta.persistence.*;
@@ -29,8 +28,9 @@ public class FacturaVenta extends AuditoriaApp {
     @JoinColumn(name = "punto_venta_id", nullable = false)
     private PuntoVenta puntoVenta;
 
+
     @ManyToOne
-    @JoinColumn(name = "cliente_id", nullable = false)
+    @JoinColumn(name = "cliente_id", nullable = true)
     private Cliente cliente;
 
     @ManyToOne
@@ -61,7 +61,6 @@ public class FacturaVenta extends AuditoriaApp {
 
     @Column(name = "tipocomprobante")
     private Integer tipoComprobante;
-
 
     @Column(name = "ncnumero")
     private Long ncNumero;

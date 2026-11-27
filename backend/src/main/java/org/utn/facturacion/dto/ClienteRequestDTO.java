@@ -5,7 +5,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.*;
-import org.utn.facturacion.entity.TipoCliente;
 
 @Getter
 @Setter
@@ -23,13 +22,15 @@ public class ClienteRequestDTO {
     @NotNull(message = "La condición IVA es obligatoria")
     private Long condicionIvaId;
 
-
     @NotBlank(message = "El email es obligatorio")
     @Email(message = "El email no es válido")
     private String email;
 
     @Size(max = 20, message = "El teléfono no puede superar los 20 caracteres")
     private String telefono;
+
+    @Size(max = 20, message = "El celular no puede superar los 20 caracteres")
+    private String celular;
 
     @NotBlank(message = "La calle es obligatoria")
     private String calle;

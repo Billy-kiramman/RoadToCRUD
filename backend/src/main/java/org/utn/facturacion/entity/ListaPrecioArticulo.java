@@ -4,9 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 @Entity
-@Table(name = "lista_precio_articulo", schema = "modelo",
-        uniqueConstraints = @UniqueConstraint(name = "uk_lista_articulo",
-                columnNames = {"lista_precio_id", "articulo_id"}))
+@Table(name = "lista_precio_articulo", schema = "modelo")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -20,10 +18,10 @@ public class ListaPrecioArticulo extends AuditoriaApp {
     @JoinColumn(name = "lista_precio_id", nullable = false)
     private ListaPrecio listaPrecio;
 
+    @Column(name = "precioventa", nullable = false)
+    private double precioVenta;
+
     @ManyToOne
     @JoinColumn(name = "articulo_id", nullable = false)
     private Articulo articulo;
-
-    @Column(name = "precioventa", nullable = false)
-    private double precioVenta;
 }
