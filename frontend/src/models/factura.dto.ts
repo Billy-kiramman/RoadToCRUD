@@ -4,7 +4,7 @@ export interface FacturaDetalleRequestDTO {
 }
 
 export interface FacturaRequestDTO {
-    clienteId: number | null;          
+    clienteId: number | null;        
     condicionIvaId: number;
     puntoVentaId: number;
     tipoMonedaId: number;
@@ -58,7 +58,8 @@ export interface ItemEdicionDTO {
     articuloId: number;
     codigo: string;
     denominacion: string;
-    precioUnitario: number;
+    precioUnitario: number;        
+    porcentajeDescuento: number;   
     cantidad: number;
 }
 
@@ -91,14 +92,17 @@ export interface ClienteOpcionDTO {
     condicionIvaId: number | null;
 }
 
+
 export interface ListaPrecioArticuloDTO {
-    id: number;               
+    id: number;                    // id del ListaPrecioArticulo
     listaPrecioId: number;
     articuloId: number;
     codigo: string;
     denominacion: string;
     rubro: string;
-    precioVenta: number;
+    precioVenta: number;           // precio de lista
+    porcentajeDescuento: number;   // descuento de la ListaPrecio
+    precioFinal: number;           // precio con el descuento ya aplicado
 }
 
 export interface TipoComprobanteDTO {

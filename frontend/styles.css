@@ -128,13 +128,13 @@ h3 {
     align-items: end;
 }
 
-.f-numero   { grid-column: span 2; }
-.f-desde    { grid-column: span 2; }
-.f-hasta    { grid-column: span 2; }
-.f-cliente  { grid-column: span 6; }
+.f-numero    { grid-column: span 2; }
+.f-desde     { grid-column: span 2; }
+.f-hasta     { grid-column: span 2; }
+.f-cliente   { grid-column: span 6; }
 .f-informada { grid-column: span 3; }
-.f-estado   { grid-column: span 3; }
-.f-acciones { grid-column: span 6; justify-content: flex-end; }
+.f-estado    { grid-column: span 3; }
+.f-acciones  { grid-column: span 6; justify-content: flex-end; }
 
 
 .form-factura {
@@ -314,7 +314,15 @@ td .acciones { flex-wrap: nowrap; }
 
 
 #tablaItems select { min-width: 150px; width: auto; }
-#tablaItems input[type="number"] { width: 90px; }
+#tablaItems input[type="number"] { width: 80px; }
+
+
+#tablaArticulos td:nth-child(4) {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+#tablaArticulos td:nth-child(5) { font-weight: 600; color: var(--verde-800); }
 
 
 td[colspan] {
@@ -453,7 +461,7 @@ tr.nueva td { animation: resaltar 3.5s ease-out; }
 
 
 dialog.modal {
-    width: min(760px, 94vw);
+    width: min(860px, 94vw);
     max-height: 88vh;
     padding: 0;
     border: 1px solid var(--borde);
@@ -491,11 +499,11 @@ dialog.modal::backdrop { background: rgba(15, 61, 42, .45); backdrop-filter: blu
 
 .barra-modal label { min-width: 180px; }
 
-.barra-modal .busqueda { flex: 1; min-width: 220px; margin-bottom: 0; }
+.barra-modal .busqueda { flex: 1 1 100%; min-width: 220px; margin-bottom: 0; }
 
 dialog.modal .scroll { max-height: 46vh; overflow-y: auto; }
 
-
+/* ============ Responsive ============ */
 @media (max-width: 900px) {
     .filtros > * { grid-column: 1 / -1; }
     .f-acciones { justify-content: flex-start; }

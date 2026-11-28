@@ -19,7 +19,7 @@
 <main>
     <div id="mensajes" role="alert"></div>
 
-    <!-- 1. Buscar facturas -->
+    
     <section class="tarjeta">
         <h2>1. Buscar facturas</h2>
         <form id="formFiltros" class="filtros">
@@ -37,7 +37,7 @@
                 <span class="etiqueta">Cliente</span>
                 <div class="campo-selector">
                     <input type="text" id="clienteFiltro" readonly placeholder="Todos los clientes">
-                    <button type="button" id="btnClienteFiltro" class="secundario">👤 Buscar cliente</button>
+                    <button type="button" id="btnClienteFiltro" class="secundario">Buscar cliente</button>
                     <button type="button" id="btnQuitarClienteFiltro" class="secundario" title="Quitar filtro de cliente">✕</button>
                 </div>
             </div>
@@ -59,13 +59,13 @@
             </label>
 
             <div class="acciones f-acciones">
-                <button type="submit">🔍 Buscar facturas</button>
+                <button type="submit">Buscar facturas</button>
                 <button type="button" id="btnLimpiar" class="secundario">Limpiar</button>
             </div>
         </form>
     </section>
 
-    <!-- Nueva factura / edición -->
+    
     <section class="tarjeta" id="seccionFactura" hidden>
         <h2 id="tituloFactura">Nueva factura</h2>
         <form id="formFactura">
@@ -75,8 +75,6 @@
                     <div class="campo-selector">
                         <input type="text" id="clienteForm" readonly placeholder="Consumidor Final (sin identificar)">
                         <button type="button" id="btnClienteForm" class="secundario">Buscar cliente</button>
-                        <button type="button" id="btnClienteCF" class="secundario"
-                                title="Volver a Consumidor Final">Consumidor Final</button>
                     </div>
                 </div>
                 <label>Condición IVA *
@@ -111,9 +109,10 @@
                             <th>Artículo</th>
                             <th>Tipo de venta</th>
                             <th>Cantidad</th>
-                            <th class="num">Precio unit.</th>
+                            <th class="num">Precio lista</th>
                             <th class="num">Dto.</th>
-                            <th class="num">Neto (sin IVA)</th>
+                            <th class="num">Precio final</th>
+                            <th class="num">Subtotal (sin IVA)</th>
                             <th></th>
                         </tr>
                     </thead>
@@ -123,8 +122,6 @@
 
             <p class="acciones">
                 <button type="button" id="btnAgregarItem" class="secundario">+ Agregar artículos</button>
-                <button type="button" id="btnAplicarLista" class="secundario"
-                        title="Cambia todos los renglones al tipo de venta elegido arriba">Aplicar tipo de venta a todos</button>
             </p>
 
             <div class="totales">
@@ -142,7 +139,7 @@
         </form>
     </section>
 
-    <!-- 2. Comprobantes -->
+   
     <section class="tarjeta">
         <div class="cabecera-seccion">
             <h2>2. Comprobantes</h2>
@@ -170,7 +167,7 @@
     </section>
 </main>
 
-<!-- Modal: buscar cliente -->
+
 <dialog id="dlgCliente" class="modal">
     <div class="modal-cabecera">
         <h2>Buscar cliente</h2>
@@ -192,7 +189,7 @@
     </div>
 </dialog>
 
-<!-- Modal: agregar artículos -->
+
 <dialog id="dlgArticulo" class="modal">
     <div class="modal-cabecera">
         <h2>Agregar artículos</h2>
@@ -219,7 +216,8 @@
                         <th>Código</th>
                         <th>Denominación</th>
                         <th>Rubro</th>
-                        <th class="num">Precio</th>
+                        <th class="num">Precio lista</th>
+                        <th class="num">Precio final</th>
                         <th></th>
                     </tr>
                 </thead>
@@ -230,7 +228,7 @@
     </div>
 </dialog>
 
-<!-- Modal: nuevo cliente -->
+
 <dialog id="dlgNuevoCliente" class="modal">
     <div class="modal-cabecera">
         <h2>Nuevo cliente</h2>

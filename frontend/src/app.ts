@@ -26,7 +26,8 @@ interface Renglon {
     articuloId: number;
     codigo: string;
     denominacion: string;
-    precioVenta: number;
+    precioVenta: number;           // precio de lista
+    porcentajeDescuento: number;   // 0 en minorista, N en mayorista
     cantidad: number;
 }
 
@@ -34,8 +35,8 @@ interface Elegido {
     id: number;
     texto: string;
     condicionIvaId?: number | null;
-    listaPrecioId?: number | null;
 }
+
 
 let renglones: Renglon[] = [];
 let facturaEditandoId: number | null = null;
@@ -46,8 +47,8 @@ let condicionConsumidorFinalId: number | null = null;
 let destinoCliente: "filtro" | "form" = "form";
 let ultimaBusqueda = 0;
 
-const descuentoPorLista = new Map<number, number>();
 const nombrePorLista = new Map<number, string>();
+
 
 function el<T extends HTMLElement>(id: string): T {
     const elemento = document.getElementById(id);
@@ -95,6 +96,7 @@ const divMensajes = el<HTMLDivElement>("mensajes");
 const dlgCliente = el<HTMLDialogElement>("dlgCliente");
 const btnNuevoCliente = el<HTMLButtonElement>("btnNuevoCliente");
 
+
 let temporizadorMensaje: number | undefined;
 
 function limpiarMensaje(): void {
@@ -117,6 +119,7 @@ function mensajeDeError(error: unknown): string {
     }
     return error instanceof Error ? error.message : "Error desconocido";
 }
+
 
 function celda(texto: string): HTMLTableCellElement {
     const td = document.createElement("td");
@@ -161,8 +164,7 @@ const selectorClientes = new SelectorModal<ClienteOpcionDTO>({
         const elegido: Elegido = {
             id: c.id,
             texto: `${c.denominacion} (${c.cuitCuil})`,
-            condicionIvaId: c.condicionIvaId,
-            listaPrecioId: c.listaPrecioId
+            condicionIvaId: c.condicionIvaId
         };
         if (destinoCliente === "filtro") {
             clienteFiltro = elegido;
@@ -175,18 +177,27 @@ const selectorClientes = new SelectorModal<ClienteOpcionDTO>({
     }
 });
 
+
 const selectorArticulos = new SelectorModal<ListaPrecioArticuloDTO>({
     dialog: el<HTMLDialogElement>("dlgArticulo"),
     formBusqueda: el<HTMLFormElement>("formBuscarArticulo"),
     inputTexto: el<HTMLInputElement>("textoArticulo"),
     tbody: el<HTMLTableSectionElement>("tablaArticulos"),
     paginador: el<HTMLElement>("paginadorArticulos"),
-    columnas: 5,
-    cerrarAlElegir: false,           
+    columnas: 6,
+    cerrarAlElegir: false,            
     textoBoton: "Agregar",
     buscar: (texto, pagina) =>
         service.buscarArticulos(Number(selListaPrecio.value), Number(selRubroModal.value), texto, pagina),
-    celdas: (a) => [a.codigo, a.denominacion, a.rubro, `$ ${formatoNumero.format(a.precioVenta)}`],
+    celdas: (a) => [
+        a.codigo,
+        a.denominacion,
+        a.rubro,
+        `$ ${formatoNumero.format(a.precioVenta)}`,
+        a.porcentajeDescuento > 0
+            ? `$ ${formatoNumero.format(a.precioFinal)} (-${a.porcentajeDescuento} %)`
+            : `$ ${formatoNumero.format(a.precioFinal)}`
+    ],
     alElegir: (a) => agregarArticulo(a)
 });
 
@@ -207,8 +218,6 @@ el<HTMLButtonElement>("btnClienteForm").addEventListener("click", () => {
     btnNuevoCliente.hidden = false;
     selectorClientes.abrir();
 });
-
-el<HTMLButtonElement>("btnClienteCF").addEventListener("click", () => void aplicarCliente(null));
 
 function actualizarContadorModal(): void {
     const unidades = renglones.reduce((acc, r) => acc + (r.cantidad || 0), 0);
@@ -243,6 +252,7 @@ selListaModal.addEventListener("change", () => {
 
 el<HTMLButtonElement>("btnAgregarItem").addEventListener("click", abrirModalArticulos);
 
+
 function agregarArticulo(a: ListaPrecioArticuloDTO): void {
     const existente = renglones.find((r) => r.listaPrecioArticuloId === a.id);
     if (existente) {
@@ -255,6 +265,7 @@ function agregarArticulo(a: ListaPrecioArticuloDTO): void {
             codigo: a.codigo,
             denominacion: a.denominacion,
             precioVenta: a.precioVenta,
+            porcentajeDescuento: a.porcentajeDescuento,
             cantidad: 1
         });
     }
@@ -262,9 +273,8 @@ function agregarArticulo(a: ListaPrecioArticuloDTO): void {
     actualizarContadorModal();
 }
 
-
-function descuentoDe(r: Renglon): number {
-    return descuentoPorLista.get(r.listaPrecioId) ?? 0;
+function precioFinal(r: Renglon): number {
+    return r.precioVenta * (1 - r.porcentajeDescuento / 100);
 }
 
 function brutoRenglon(r: Renglon): number {
@@ -272,8 +282,7 @@ function brutoRenglon(r: Renglon): number {
 }
 
 function netoRenglon(r: Renglon): number {
-    const bruto = brutoRenglon(r);
-    return bruto - bruto * descuentoDe(r) / 100;
+    return precioFinal(r) * (r.cantidad || 0);
 }
 
 function actualizarTotales(): void {
@@ -293,7 +302,7 @@ function renderRenglones(): void {
     if (renglones.length === 0) {
         const tr = document.createElement("tr");
         const td = celda("Todavía no agregaste artículos. Usá el botón “+ Agregar artículos”.");
-        td.colSpan = 7;
+        td.colSpan = 8;
         tr.appendChild(td);
         tbodyItems.appendChild(tr);
         actualizarTotales();
@@ -319,17 +328,19 @@ function renderRenglones(): void {
         const tdCantidad = document.createElement("td");
         tdCantidad.appendChild(inCantidad);
 
-        const tdPrecio = celda(formatoNumero.format(renglon.precioVenta));
-        tdPrecio.classList.add("num");
+        const tdLista$ = celda(formatoNumero.format(renglon.precioVenta));
+        tdLista$.classList.add("num");
 
-        const pct = descuentoDe(renglon);
-        const tdDto = celda(pct > 0 ? `${pct} %` : "-");
+        const tdDto = celda(renglon.porcentajeDescuento > 0 ? `${renglon.porcentajeDescuento} %` : "-");
         tdDto.classList.add("num");
+
+        const tdFinal = celda(formatoNumero.format(precioFinal(renglon)));
+        tdFinal.classList.add("num");
 
         const tdNeto = celda(formatoNumero.format(netoRenglon(renglon)));
         tdNeto.classList.add("num");
 
-        
+        // Solo se actualizan los números: no se redibuja la tabla para no perder el foco
         inCantidad.addEventListener("input", () => {
             renglon.cantidad = Number(inCantidad.value);
             tdNeto.textContent = formatoNumero.format(netoRenglon(renglon));
@@ -348,7 +359,7 @@ function renderRenglones(): void {
         tdAccion.appendChild(btnQuitar);
 
         tr.append(celda(`${renglon.codigo} - ${renglon.denominacion}`), tdLista, tdCantidad,
-                  tdPrecio, tdDto, tdNeto, tdAccion);
+                  tdLista$, tdDto, tdFinal, tdNeto, tdAccion);
         tbodyItems.appendChild(tr);
     });
 
@@ -377,6 +388,7 @@ async function cambiarListaRenglon(r: Renglon, nuevaListaId: number): Promise<vo
             r.listaPrecioArticuloId = p.id;
             r.listaPrecioId = p.listaPrecioId;
             r.precioVenta = p.precioVenta;
+            r.porcentajeDescuento = p.porcentajeDescuento;
         }
         renderRenglones();
     } catch (error) {
@@ -385,69 +397,20 @@ async function cambiarListaRenglon(r: Renglon, nuevaListaId: number): Promise<vo
     }
 }
 
+// ---------- Cliente y tipo de comprobante ----------
 
-async function aplicarListaATodos(listaId: number): Promise<void> {
-    if (renglones.length === 0 || !listaId) return;
-    try {
-        const ids = Array.from(new Set(renglones.map((r) => r.articuloId)));
-        const precios = await service.obtenerPrecios(listaId, ids);
-        const porArticulo = new Map<number, ListaPrecioArticuloDTO>(
-            precios.map((p): [number, ListaPrecioArticuloDTO] => [p.articuloId, p])
-        );
-
-        const sinPrecio: string[] = [];
-        const resultado: Renglon[] = [];
-        for (const r of renglones) {
-            const nuevo = porArticulo.get(r.articuloId);
-            if (!nuevo) {
-                sinPrecio.push(r.denominacion);
-                resultado.push(r);                      // sin precio en la lista nueva: queda como estaba
-                continue;
-            }
-            const existente = resultado.find((x) => x.listaPrecioArticuloId === nuevo.id);
-            if (existente) {
-                existente.cantidad += r.cantidad;
-                continue;
-            }
-            r.listaPrecioArticuloId = nuevo.id;
-            r.listaPrecioId = nuevo.listaPrecioId;
-            r.precioVenta = nuevo.precioVenta;
-            resultado.push(r);
-        }
-        renglones = resultado;
-        renderRenglones();
-
-        if (sinPrecio.length > 0) {
-            mostrarMensaje(
-                `Sin precio en ${nombrePorLista.get(listaId) ?? "esa lista"}, se mantuvieron como estaban: ${sinPrecio.join(", ")}`,
-                "error");
-        }
-    } catch (error) {
-        mostrarMensaje(mensajeDeError(error), "error");
-    }
-}
-
-el<HTMLButtonElement>("btnAplicarLista").addEventListener("click", () => {
-    if (!selListaPrecio.value) {
-        mostrarMensaje("Elegí primero el tipo de venta", "error");
-        return;
-    }
-    void aplicarListaATodos(Number(selListaPrecio.value));
-});
-
-
+// null = Consumidor Final (la factura se guarda sin cliente)
 async function aplicarCliente(c: Elegido | null): Promise<void> {
     clienteForm = c;
     inClienteForm.value = c ? c.texto : TEXTO_CONSUMIDOR_FINAL;
 
     const condicion = c ? c.condicionIvaId : condicionConsumidorFinalId;
-    selCondicionIva.value = condicion ? String(condicion) : "";
-    if (c?.listaPrecioId) selListaPrecio.value = String(c.listaPrecioId);
+    if (condicion) selCondicionIva.value = String(condicion);
 
     await actualizarTipoComprobante();
 }
 
-
+// Muestra la clase de factura que corresponde y, en modo de prueba, deja elegir entre varias
 async function actualizarTipoComprobante(preferido: number | null = null): Promise<void> {
     infoTipo.className = "info-tipo";
     campoTipo.hidden = true;
@@ -478,7 +441,17 @@ async function actualizarTipoComprobante(preferido: number | null = null): Promi
     }
 }
 
-selCondicionIva.addEventListener("change", () => void actualizarTipoComprobante());
+// La condición IVA manda: si el cliente elegido tiene otra condición, se vuelve a Consumidor Final
+selCondicionIva.addEventListener("change", () => {
+    if (clienteForm
+        && clienteForm.condicionIvaId != null
+        && String(clienteForm.condicionIvaId) !== selCondicionIva.value) {
+        clienteForm = null;
+        inClienteForm.value = TEXTO_CONSUMIDOR_FINAL;
+    }
+    void actualizarTipoComprobante();
+});
+
 
 async function abrirFormulario(factura?: FacturaEdicionDTO): Promise<void> {
     facturaEditandoId = factura ? factura.id : null;
@@ -506,15 +479,16 @@ async function abrirFormulario(factura?: FacturaEdicionDTO): Promise<void> {
             codigo: d.codigo,
             denominacion: d.denominacion,
             precioVenta: d.precioUnitario,
+            porcentajeDescuento: d.porcentajeDescuento,
             cantidad: d.cantidad
         }));
-        
+        // El tipo de venta de los artículos NUEVOS arranca con el del primer renglón
         if (renglones.length > 0) selListaPrecio.value = String(renglones[0].listaPrecioId);
     } else {
         clienteForm = null;
         inClienteForm.value = TEXTO_CONSUMIDOR_FINAL;
         renglones = [];
-        if (selListaPrecio.options.length > 1) selListaPrecio.selectedIndex = 1;
+        if (selListaPrecio.options.length > 1) selListaPrecio.selectedIndex = 1;   // la primera lista: Minorista
     }
     renderRenglones();
 
@@ -542,7 +516,7 @@ el<HTMLButtonElement>("btnNueva").addEventListener("click", () => {
 el<HTMLButtonElement>("btnCancelar").addEventListener("click", cerrarFormulario);
 
 formFactura.addEventListener("submit", async (e) => {
-    e.preventDefault();   
+    e.preventDefault();   // el navegador ya validó los campos required
     limpiarMensaje();
 
     if (renglones.length === 0) {
@@ -624,7 +598,7 @@ function celdaAcciones(f: FacturaReporteDTO): HTMLTableCellElement {
     contenedor.className = "acciones";
     const anulada = f.estado === "ANULADA";
 
-    
+    // Solo se muestran las acciones que corresponden al estado
     if (!f.informada && !anulada) {
         contenedor.append(
             boton("Editar", "editar", f.id, "secundario", "Modificar el borrador"),
@@ -728,7 +702,7 @@ async function buscar(pagina = 0): Promise<void> {
         const res = await service.buscarFacturas(leerFiltros(), pagina, TAMANIO_PAGINA);
         if (numero !== ultimaBusqueda) return;   // llegó una búsqueda más nueva
 
-        
+        // Si se borró el último ítem de la última página, se retrocede una
         if (res.contenido.length === 0 && pagina > 0 && res.totalPaginas > 0) {
             await buscar(res.totalPaginas - 1);
             return;
@@ -883,8 +857,7 @@ formNuevoCliente.addEventListener("submit", async (e) => {
         await aplicarCliente({
             id: c.id,
             texto: `${c.denominacion} (${c.cuitCuil})`,
-            condicionIvaId: c.condicionIvaId,
-            listaPrecioId: c.listaPrecioId
+            condicionIvaId: c.condicionIvaId
         });
         mostrarMensaje(`Cliente “${c.denominacion}” creado y seleccionado`, "ok");
     } catch (error) {
@@ -928,12 +901,8 @@ async function cargarCatalogos(): Promise<void> {
 
     
     if (listas.status === "fulfilled") {
-        descuentoPorLista.clear();
         nombrePorLista.clear();
-        listas.value.forEach((l) => {
-            descuentoPorLista.set(l.id, l.descuento);
-            nombrePorLista.set(l.id, l.descripcion);
-        });
+        listas.value.forEach((l) => nombrePorLista.set(l.id, l.descripcion));
         llenarSelect(
             selListaPrecio,
             listas.value.map((l) => ({

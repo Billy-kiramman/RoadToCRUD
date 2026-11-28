@@ -10,5 +10,6 @@ public record FacturaEdicionDTO(
         String observaciones, List<ItemDTO> detalles) {
 
     public record ItemDTO(Long listaPrecioArticuloId, Long listaPrecioId, Long articuloId,
-                          String codigo, String denominacion, double precioUnitario, double cantidad) {}
+                          String codigo, String denominacion, double precioUnitario,
+                          double porcentajeDescuento, double cantidad) {}
 }
