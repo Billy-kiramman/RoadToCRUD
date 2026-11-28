@@ -111,6 +111,7 @@ public class FacturaService {
                 (int) Math.ceil(total / (double) size));
     }
 
+    // ANDRES: Se obtiene la factura con todos sus detalles, para edición. No se incluyen datos de ARCA.
     @Transactional(readOnly = true)
     public FacturaEdicionDTO obtenerFactura(Long id) {
         FacturaVenta f = buscarFactura(id);
@@ -121,8 +122,10 @@ public class FacturaService {
                 f.getObservaciones(),
                 f.getDetalles().stream()
                         .map(d -> new FacturaEdicionDTO.ItemDTO(
-                                d.getArticulo().getId(), d.getArticulo().getCodigo(),
-                                d.getArticulo().getDenominacion(), d.getPrecioUnitario(), d.getCantidad()))
+                                d.getListaPrecioArticulo().getId(),
+                                d.getListaPrecioArticulo().getArticulo().getCodigo(),
+                                d.getListaPrecioArticulo().getArticulo().getDenominacion(),
+                                d.getPrecioUnitario(), d.getCantidad()))
                         .toList());
     }
 
@@ -295,32 +298,32 @@ public class FacturaService {
         factura.setObservaciones(dto.getObservaciones());
     }
 
+    //REEMPLAZADO COMPLETAMENTE EL CODIGO DE ABAJO POR EL NUEVO, QUE USA EL ID DE LISTA_PRECIO_ARTICULO EN LUGAR DEL ID DE ARTICULO
     private void armarDetalles(FacturaVenta factura, List<FacturaDetalleRequestDTO> detallesDTO) {
-        for (FacturaDetalleRequestDTO detalleDTO : detallesDTO) {
-            Articulo art = articuloRepository.findById(detalleDTO.getArticuloId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Artículo " + detalleDTO.getArticuloId() + " no encontrado"));
+    for (FacturaDetalleRequestDTO detalleDTO : detallesDTO) {
+        ListaPrecioArticulo lpa = listaPrecioArticuloRepository
+                .findById(detalleDTO.getListaPrecioArticuloId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Precio de lista " + detalleDTO.getListaPrecioArticuloId() + " no encontrado"));
 
-            ListaPrecioArticulo lpa = listaPrecioArticuloRepository
-                    .findByArticuloIdAndListaPrecioId(art.getId(), LISTA_PRECIO_ID)
-                    .orElseThrow(() -> new ResourceNotFoundException("No existe precio para el artículo " + art.getId()));
+        Articulo art = lpa.getArticulo();
 
-            double precio = lpa.getPrecioVenta();
-            double neto = redondear(precio * detalleDTO.getCantidad());
-            double iva = redondear(neto * IVA);
+        double precio = lpa.getPrecioVenta();
+        double neto = redondear(precio * detalleDTO.getCantidad());
+        double iva = redondear(neto * IVA);
 
-            FacturaVentaDetalle detalle = new FacturaVentaDetalle();
-            detalle.setArticulo(art);
-            detalle.setListaPrecioArticulo(lpa);
-            detalle.setDescripcion(art.getDenominacion());
-            detalle.setCantidad(detalleDTO.getCantidad());
-            detalle.setPrecioUnitario(precio);
-            detalle.setImporteNeto(neto);
-            detalle.setImporteIva(iva);
-            detalle.setImporteSubtotal(redondear(neto + iva));
+        FacturaVentaDetalle detalle = new FacturaVentaDetalle();
+        detalle.setListaPrecioArticulo(lpa);
+        detalle.setDescripcion(art.getDenominacion());
+        detalle.setCantidad(detalleDTO.getCantidad());
+        detalle.setPrecioUnitario(precio);
+        detalle.setImporteNeto(neto);
+        detalle.setImporteIva(iva);
+        detalle.setImporteSubtotal(redondear(neto + iva));
 
-            factura.addDetalle(detalle);
-        }
+        factura.addDetalle(detalle);
     }
+}
 
     private double calcularTotal(FacturaVenta factura) {
         return redondear(factura.getDetalles().stream()

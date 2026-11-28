@@ -14,7 +14,7 @@ import lombok.*;
 @ToString
 public class Marca extends AuditoriaApp{
     @Column(nullable = false)
-    private String demonicion;
+    private String denominacion;
 
     @Column(nullable = false)
     private Integer codigo;

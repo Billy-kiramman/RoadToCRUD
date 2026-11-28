@@ -21,7 +21,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class CatalogoRestController {
 
-    private static final Long LISTA_PRECIO_ID = 1L; // la misma que usa FacturaService
+    private static final Long LISTA_PRECIO_ID = 1L; // lista de precios que se ofrece en el selector
 
     private final ClienteRepository clienteRepository;
     private final CondicionIVARepository condicionIVARepository;
@@ -54,7 +54,7 @@ public class CatalogoRestController {
         return PaginaDTO.de(
                 listaPrecioArticuloRepository.buscar(LISTA_PRECIO_ID, texto.trim(), pageable),
                 lpa -> new ArticuloOpcionDTO(
-                        lpa.getArticulo().getId(), lpa.getArticulo().getCodigo(),
+                        lpa.getId(), lpa.getArticulo().getCodigo(),
                         lpa.getArticulo().getDenominacion(), lpa.getPrecioVenta()));
     }
 

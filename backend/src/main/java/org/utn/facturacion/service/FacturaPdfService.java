@@ -130,40 +130,44 @@ public class FacturaPdfService {
     }
 
     private PdfPTable tablaDetalle(FacturaVenta f, boolean discrimina) {
-        List<String> titulos = discrimina
-                ? List.of("Código", "Descripción", "Cant.", "Precio unit.", "Neto", "IVA 21%", "Subtotal")
-                : List.of("Código", "Descripción", "Cant.", "Precio unit.", "Subtotal");
-        float[] anchos = discrimina ? new float[]{10, 34, 8, 13, 11, 11, 13} : new float[]{12, 48, 10, 15, 15};
+    List<String> titulos = discrimina
+            ? List.of("Código", "Descripción", "Cant.", "Precio unit.", "Neto", "IVA 21%", "Subtotal")
+            : List.of("Código", "Descripción", "Cant.", "Precio unit.", "Subtotal");
+    float[] anchos = discrimina ? new float[]{10, 34, 8, 13, 11, 11, 13} : new float[]{12, 48, 10, 15, 15};
 
-        PdfPTable t = new PdfPTable(anchos);
-        t.setWidthPercentage(100);
-        t.setHeaderRows(1);
+    PdfPTable t = new PdfPTable(anchos);
+    t.setWidthPercentage(100);
+    t.setHeaderRows(1);
 
-        for (String titulo : titulos) {
-            PdfPCell c = celda(titulo, NEGRITA, Element.ALIGN_CENTER, Rectangle.BOX);
-            c.setBackgroundColor(new java.awt.Color(227, 243, 234));
-            t.addCell(c);
-        }
-
-        for (FacturaVentaDetalle d : f.getDetalles()) {
-            List<String> fila = new ArrayList<>();
-            fila.add(d.getArticulo().getCodigo());
-            fila.add(d.getDescripcion() != null ? d.getDescripcion() : d.getArticulo().getDenominacion());
-            fila.add(String.valueOf((long) d.getCantidad()));
-            fila.add(dinero(d.getPrecioUnitario()));
-            if (discrimina) {
-                fila.add(dinero(d.getImporteNeto()));
-                fila.add(dinero(d.getImporteIva()));
-            }
-            fila.add(dinero(d.getImporteSubtotal()));
-
-            for (int i = 0; i < fila.size(); i++) {
-                int alineacion = i >= 2 ? Element.ALIGN_RIGHT : Element.ALIGN_LEFT;
-                t.addCell(celda(fila.get(i), NORMAL, alineacion, Rectangle.BOX));
-            }
-        }
-        return t;
+    for (String titulo : titulos) {
+        PdfPCell c = celda(titulo, NEGRITA, Element.ALIGN_CENTER, Rectangle.BOX);
+        c.setBackgroundColor(new java.awt.Color(227, 243, 234));
+        t.addCell(c);
     }
+
+
+    // ANDRES: Se modifico el codigo para que use el articulo de la lista de precio, en lugar del articulo de la factura
+    for (FacturaVentaDetalle d : f.getDetalles()) {
+        List<String> fila = new ArrayList<>();
+        fila.add(d.getListaPrecioArticulo().getArticulo().getCodigo());
+        fila.add(d.getDescripcion() != null
+                ? d.getDescripcion()
+                : d.getListaPrecioArticulo().getArticulo().getDenominacion());
+        fila.add(String.valueOf((long) d.getCantidad()));
+        fila.add(dinero(d.getPrecioUnitario()));
+        if (discrimina) {
+            fila.add(dinero(d.getImporteNeto()));
+            fila.add(dinero(d.getImporteIva()));
+        }
+        fila.add(dinero(d.getImporteSubtotal()));
+
+        for (int i = 0; i < fila.size(); i++) {
+            int alineacion = i >= 2 ? Element.ALIGN_RIGHT : Element.ALIGN_LEFT;
+            t.addCell(celda(fila.get(i), NORMAL, alineacion, Rectangle.BOX));
+        }
+    }
+    return t;
+}
 
     private PdfPTable totales(FacturaVenta f, boolean discrimina) {
         PdfPTable t = new PdfPTable(new float[]{70, 30});

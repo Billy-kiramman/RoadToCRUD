@@ -18,7 +18,7 @@ const service = new FacturaService();
 const formatoNumero = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 interface Renglon {
-    articuloId: number;
+    listaPrecioArticuloId: number;
     codigo: string;
     denominacion: string;
     precioVenta: number;
@@ -183,12 +183,12 @@ el<HTMLButtonElement>("btnAgregarItem").addEventListener("click", () => selector
 
 
 function agregarArticulo(a: ArticuloOpcionDTO): void {
-    const existente = renglones.find((r) => r.articuloId === a.id);
+    const existente = renglones.find((r) => r.listaPrecioArticuloId === a.listaPrecioArticuloId);
     if (existente) {
         existente.cantidad += 1;
     } else {
         renglones.push({
-            articuloId: a.id,
+            listaPrecioArticuloId: a.listaPrecioArticuloId,
             codigo: a.codigo,
             denominacion: a.denominacion,
             precioVenta: a.precioVenta,
@@ -287,7 +287,7 @@ function abrirFormulario(factura?: FacturaEdicionDTO): void {
 
     renglones = factura
         ? factura.detalles.map((d) => ({
-            articuloId: d.articuloId,
+            listaPrecioArticuloId: d.listaPrecioArticuloId,
             codigo: d.codigo,
             denominacion: d.denominacion,
             precioVenta: d.precioUnitario,
@@ -332,7 +332,7 @@ formFactura.addEventListener("submit", async (e) => {
         puntoVentaId: Number(selPuntoVenta.value),
         tipoMonedaId: Number(selTipoMoneda.value),
         observaciones: inObservaciones.value.trim(),
-        detalles: renglones.map((r) => ({ articuloId: r.articuloId, cantidad: r.cantidad }))
+        detalles: renglones.map((r) => ({ listaPrecioArticuloId: r.listaPrecioArticuloId, cantidad: r.cantidad }))
     };
 
     const editando = facturaEditandoId !== null;

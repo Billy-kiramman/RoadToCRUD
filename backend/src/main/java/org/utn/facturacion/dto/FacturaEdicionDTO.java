@@ -8,6 +8,6 @@ public record FacturaEdicionDTO(
         Long condicionIvaId, Long puntoVentaId, Long tipoMonedaId,
         String observaciones, List<ItemDTO> detalles) {
 
-    public record ItemDTO(Long articuloId, String codigo, String denominacion,
+    public record ItemDTO(Long listaPrecioArticuloId, String codigo, String denominacion,
                           double precioUnitario, double cantidad) {}
 }

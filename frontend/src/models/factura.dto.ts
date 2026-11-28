@@ -1,5 +1,5 @@
 export interface FacturaDetalleRequestDTO {
-    articuloId: number;
+    listaPrecioArticuloId: number;
     cantidad: number;
 }
 
@@ -52,7 +52,7 @@ export interface PaginaDTO<T> {
 }
 
 export interface ItemEdicionDTO {
-    articuloId: number;
+    listaPrecioArticuloId: number;
     codigo: string;
     denominacion: string;
     precioUnitario: number;
@@ -86,7 +86,7 @@ export interface ClienteOpcionDTO {
 }
 
 export interface ArticuloOpcionDTO {
-    id: number;
+    listaPrecioArticuloId: number;
     codigo: string;
     denominacion: string;
     precioVenta: number;
