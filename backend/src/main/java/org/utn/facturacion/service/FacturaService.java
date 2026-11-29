@@ -298,13 +298,23 @@ public class FacturaService {
         factura.setObservaciones(dto.getObservaciones());
     }
 
-    //REEMPLAZADO COMPLETAMENTE EL CODIGO DE ABAJO POR EL NUEVO, QUE USA EL ID DE LISTA_PRECIO_ARTICULO EN LUGAR DEL ID DE ARTICULO
+    //REEMPLAZADO POR TERCERA VEZ, AHORA SE VERIFICA QUE TODOS LOS ARTICULOS PERTENEZCAN A LA MISMA LISTA DE PRECIOS
     private void armarDetalles(FacturaVenta factura, List<FacturaDetalleRequestDTO> detallesDTO) {
+    Long listaPrecioId = null;   // la lista de la factura la fija el primer renglón
+
     for (FacturaDetalleRequestDTO detalleDTO : detallesDTO) {
         ListaPrecioArticulo lpa = listaPrecioArticuloRepository
                 .findById(detalleDTO.getListaPrecioArticuloId())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Precio de lista " + detalleDTO.getListaPrecioArticuloId() + " no encontrado"));
+
+        Long listaDelRenglon = lpa.getListaPrecio().getId();
+        if (listaPrecioId == null) {
+            listaPrecioId = listaDelRenglon;
+        } else if (!listaPrecioId.equals(listaDelRenglon)) {
+            throw new IllegalStateException(
+                    "Todos los artículos de una factura deben pertenecer a la misma lista de precios");
+        }
 
         Articulo art = lpa.getArticulo();
 
@@ -324,6 +334,7 @@ public class FacturaService {
         factura.addDetalle(detalle);
     }
 }
+
 
     private double calcularTotal(FacturaVenta factura) {
         return redondear(factura.getDetalles().stream()
