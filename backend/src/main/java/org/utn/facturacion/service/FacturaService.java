@@ -11,6 +11,7 @@ import org.utn.facturacion.dto.*;
 import org.utn.facturacion.entity.*;
 import org.utn.facturacion.exception.ResourceNotFoundException;
 import org.utn.facturacion.repository.*;
+import org.utn.facturacion.arca.ArcaProperties;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -58,6 +59,7 @@ public class FacturaService {
     private final ArticuloRepository articuloRepository;
     private final ListaPrecioArticuloRepository listaPrecioArticuloRepository;
     private final ArcaFacturacionService arca;
+    private final ArcaProperties arcaProps;
 
 
     private record Where(String clausula, Map<String, Object> params) {}
@@ -301,6 +303,8 @@ public class FacturaService {
     //REEMPLAZADO POR TERCERA VEZ, AHORA SE VERIFICA QUE TODOS LOS ARTICULOS PERTENEZCAN A LA MISMA LISTA DE PRECIOS
     private void armarDetalles(FacturaVenta factura, List<FacturaDetalleRequestDTO> detallesDTO) {
     Long listaPrecioId = null;   // la lista de la factura la fija el primer renglón
+    // Monotributo emite solo Factura C: el precio es final, sin discriminar IVA.
+    double alicuota = arcaProps.esMonotributo() ? 0.0 : IVA;
 
     for (FacturaDetalleRequestDTO detalleDTO : detallesDTO) {
         ListaPrecioArticulo lpa = listaPrecioArticuloRepository
@@ -320,7 +324,7 @@ public class FacturaService {
 
         double precio = lpa.getPrecioVenta();
         double neto = redondear(precio * detalleDTO.getCantidad());
-        double iva = redondear(neto * IVA);
+        double iva = redondear(neto * alicuota);
 
         FacturaVentaDetalle detalle = new FacturaVentaDetalle();
         detalle.setListaPrecioArticulo(lpa);
