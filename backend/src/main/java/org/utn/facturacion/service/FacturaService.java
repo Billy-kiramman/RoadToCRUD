@@ -24,6 +24,7 @@ import java.util.Map;
 public class FacturaService {
 
     private static final double IVA = 0.21;
+    private static final int FACTURA_C = 11;   // la Factura C no discrimina IVA
     private static final Long USUARIO_SISTEMA_ID = 1L;
     private static final String CONSUMIDOR_FINAL = "Consumidor Final";
     private static final String ESTADO_BORRADOR = "BORRADOR";
@@ -58,7 +59,7 @@ public class FacturaService {
     private final ListaPrecioArticuloRepository listaPrecioArticuloRepository;
     private final ArcaFacturacionService arca;
 
-
+    // ===================== CONSULTAS =====================
 
     private record Where(String clausula, Map<String, Object> params) {}
 
@@ -111,36 +112,37 @@ public class FacturaService {
                 (int) Math.ceil(total / (double) size));
     }
 
-
+    /** Datos para editar un borrador. La lista de la factura se deduce de sus renglones (detalle → ListaPrecioArticulo → ListaPrecio). */
     @Transactional(readOnly = true)
     public FacturaEdicionDTO obtenerFactura(Long id) {
         FacturaVenta f = buscarFactura(id);
         Cliente c = f.getCliente();   // null = Consumidor Final
+
+        Long listaPrecioId = f.getDetalles().isEmpty() ? null
+                : f.getDetalles().get(0).getListaPrecioArticulo().getListaPrecio().getId();
 
         return new FacturaEdicionDTO(
                 f.getId(), f.getNumero(), f.getPuntoVenta().getNumero(), f.getEstado(), esInformada(f),
                 c == null ? null : c.getId(),
                 c == null ? CONSUMIDOR_FINAL : c.getDenominacion(),
                 f.getCondicionIva().getId(), f.getPuntoVenta().getId(), f.getTipoMoneda().getId(),
+                listaPrecioId,
                 f.getTipoComprobante(),
                 f.getObservaciones(),
                 f.getDetalles().stream()
                         .map(d -> {
-                            // detalle -> listaPrecioArticulo -> articulo / lista
                             ListaPrecioArticulo lpa = d.getListaPrecioArticulo();
                             Articulo art = lpa.getArticulo();
                             return new FacturaEdicionDTO.ItemDTO(
-                                    lpa.getId(), lpa.getListaPrecio().getId(), art.getId(),
-                                    art.getCodigo(), art.getDenominacion(),
-                                    lpa.getPrecioVenta(), descuentoDe(lpa.getListaPrecio()),
-                                    d.getCantidad());
+                                    lpa.getId(), art.getId(), art.getCodigo(), art.getDenominacion(),
+                                    d.getPrecioUnitario(), d.getCantidad());
                         })
                         .toList());
     }
 
+    // ===================== ESCRITURA =====================
 
-
-
+    /** Alta: queda como BORRADOR, sin número ni CAE. */
     @Transactional
     public FacturaReporteDTO crearFactura(FacturaRequestDTO dto) {
         FacturaVenta factura = new FacturaVenta();
@@ -153,7 +155,7 @@ public class FacturaService {
         factura.setUsuarioCarga(usuario);
         factura.setUsuarioModificacion(usuario);
 
-        armarDetalles(factura, dto.getDetalles());
+        armarDetalles(factura, dto);
         double total = calcularTotal(factura);
         factura.setImporteTotal(total);
         factura.setImporteCobrado(0.0);
@@ -162,7 +164,7 @@ public class FacturaService {
         return toReporte(facturaVentaRepository.save(factura));
     }
 
-
+    /** Solo se edita un borrador: una vez informada a ARCA queda bloqueada. */
     @Transactional
     public FacturaReporteDTO actualizarFactura(Long id, FacturaRequestDTO dto) {
         FacturaVenta factura = buscarFactura(id);
@@ -176,7 +178,7 @@ public class FacturaService {
 
         aplicarCabecera(factura, dto);
         factura.getDetalles().clear();
-        armarDetalles(factura, dto.getDetalles());
+        armarDetalles(factura, dto);
         double total = calcularTotal(factura);
 
         factura.setImporteTotal(total);
@@ -188,7 +190,10 @@ public class FacturaService {
         return toReporte(facturaVentaRepository.save(factura));
     }
 
-
+    /**
+     * Informa la factura a ARCA. Si aprueba, ARCA asigna número y CAE.
+     * Si rechaza, se guarda el motivo (noRollbackFor) y se avisa con 422.
+     */
     @Transactional(noRollbackFor = ArcaRechazoException.class)
     public FacturaReporteDTO informarFactura(Long id) {
         FacturaVenta f = buscarFactura(id);
@@ -225,7 +230,7 @@ public class FacturaService {
         return toReporte(facturaVentaRepository.save(f));
     }
 
-
+    /** Anulación = Nota de Crédito en ARCA. Solo para facturas informadas. */
     @Transactional
     public FacturaReporteDTO cambiarEstado(Long id, FacturaEstadoRequestDTO dto) {
         FacturaVenta f = buscarFactura(id);
@@ -260,7 +265,7 @@ public class FacturaService {
         return toReporte(facturaVentaRepository.save(f));
     }
 
-
+    /** Eliminación física: solo si NO fue informada a ARCA (sin número ni CAE). */
     @Transactional
     public void eliminarFactura(Long id) {
         FacturaVenta f = buscarFactura(id);
@@ -271,7 +276,7 @@ public class FacturaService {
         facturaVentaRepository.delete(f);   // los detalles se borran por cascade
     }
 
-
+    // ===================== PRIVADOS =====================
 
     private boolean esInformada(FacturaVenta f) {
         return f.getCae() != null && !f.getCae().isBlank();
@@ -290,14 +295,9 @@ public class FacturaService {
         return usuario;
     }
 
-
+    /** Condiciones IVA del receptor que exigen CUIT (Responsable Inscripto, Monotributo, etc.). */
     private static boolean exigeCuit(int codigoAfip) {
         return codigoAfip == 1 || codigoAfip == 6 || codigoAfip == 13 || codigoAfip == 16;
-    }
-
-
-    private double descuentoDe(ListaPrecio lista) {
-        return lista.getPorcentajeDescuento() == null ? 0.0 : lista.getPorcentajeDescuento();
     }
 
     private void aplicarCabecera(FacturaVenta factura, FacturaRequestDTO dto) {
@@ -328,28 +328,39 @@ public class FacturaService {
         factura.setTipoComprobante(arca.validarTipoElegido(dto.getTipoComprobante(), ci.getCodigoAfip()));
     }
 
+    /**
+     * Cada renglón apunta a un ListaPrecioArticulo (artículo + lista + precio NETO). Todos deben ser de la
+     * lista elegida para la factura. El tratamiento del IVA lo define el TIPO DE COMPROBANTE (que sale de la
+     * condición del emisor y del receptor), nunca el carácter mayorista o minorista de la venta:
+     *   - Factura A y B: el IVA (21 %) se suma al neto (A lo discrimina; B lo informa como IVA contenido).
+     *   - Factura C: no hay IVA; el precio final es el precio de la lista.
+     */
+    private void armarDetalles(FacturaVenta factura, FacturaRequestDTO dto) {
+        int tipo = arca.tipoFactura(factura);        // usa la condición IVA y el tipo elegido ya cargados
+        boolean conIva = tipo != FACTURA_C;
 
-    private void armarDetalles(FacturaVenta factura, List<FacturaDetalleRequestDTO> detallesDTO) {
-        for (FacturaDetalleRequestDTO detalleDTO : detallesDTO) {
+        for (FacturaDetalleRequestDTO detalleDTO : dto.getDetalles()) {
             ListaPrecioArticulo lpa = listaPrecioArticuloRepository
                     .buscarVigentePorId(detalleDTO.getListaPrecioArticuloId())
                     .orElseThrow(() -> new ResourceNotFoundException(
                             "El precio de lista " + detalleDTO.getListaPrecioArticuloId()
                                     + " no existe o fue dado de baja"));
 
-            double descuento = descuentoDe(lpa.getListaPrecio());
+            if (lpa.getListaPrecio().getId() != dto.getListaPrecioId().longValue()) {
+                throw new IllegalStateException("El artículo " + lpa.getArticulo().getCodigo()
+                        + " pertenece a otra lista de precios: una factura se emite con una sola lista");
+            }
 
-            double precio = lpa.getPrecioVenta();
-            double bruto = precio * detalleDTO.getCantidad();
-            double neto = redondear(bruto - bruto * descuento / 100.0);
-            double iva = redondear(neto * IVA);
+            double precio = lpa.getPrecioVenta();                      // precio neto de la lista
+            double neto = redondear(precio * detalleDTO.getCantidad());
+            double iva = conIva ? redondear(neto * IVA) : 0.0;
 
             FacturaVentaDetalle detalle = new FacturaVentaDetalle();
             detalle.setListaPrecioArticulo(lpa);
             detalle.setDescripcion(lpa.getArticulo().getDenominacion());
             detalle.setCantidad(detalleDTO.getCantidad());
-            detalle.setPrecioUnitario(precio);                 // precio de lista congelado
-            detalle.setPorcentajeBonificacion(descuento);
+            detalle.setPrecioUnitario(precio);                         // precio congelado
+            detalle.setPorcentajeBonificacion(0.0);
             detalle.setImporteNeto(neto);
             detalle.setImporteIva(iva);
             detalle.setImporteSubtotal(redondear(neto + iva));

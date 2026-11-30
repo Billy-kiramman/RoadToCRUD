@@ -19,7 +19,7 @@
 <main>
     <div id="mensajes" role="alert"></div>
 
-    
+    <!-- 1. Buscar facturas -->
     <section class="tarjeta">
         <h2>1. Buscar facturas</h2>
         <form id="formFiltros" class="filtros">
@@ -65,7 +65,7 @@
         </form>
     </section>
 
-    
+    <!-- Nueva factura / edición -->
     <section class="tarjeta" id="seccionFactura" hidden>
         <h2 id="tituloFactura">Nueva factura</h2>
         <form id="formFactura">
@@ -81,7 +81,7 @@
                     <select id="condicionIvaId" required><option value="">Cargando...</option></select>
                 </label>
 
-                <label>Tipo de venta para los artículos nuevos *
+                <label>Tipo de venta (lista de precios) *
                     <select id="listaPrecioId" required><option value="">Cargando...</option></select>
                 </label>
                 <label id="campoTipo" hidden>Tipo de factura *
@@ -107,12 +107,10 @@
                     <thead>
                         <tr>
                             <th>Artículo</th>
-                            <th>Tipo de venta</th>
                             <th>Cantidad</th>
-                            <th class="num">Precio lista</th>
-                            <th class="num">Dto.</th>
-                            <th class="num">Precio final</th>
+                            <th class="num">Precio lista (neto)</th>
                             <th class="num">Subtotal (sin IVA)</th>
+                            <th class="num">Precio final (c/ IVA)</th>
                             <th></th>
                         </tr>
                     </thead>
@@ -125,10 +123,8 @@
             </p>
 
             <div class="totales">
-                <span>Subtotal: $ <span id="totalSubtotal">0,00</span></span>
-                <span>Descuento: $ <span id="totalDescuento">0,00</span></span>
-                <span>Neto: $ <span id="totalNeto">0,00</span></span>
-                <span>IVA 21%: $ <span id="totalIva">0,00</span></span>
+                <span>Subtotal (sin IVA): $ <span id="totalSubtotal">0,00</span></span>
+                <span><span id="etiquetaIva">IVA 21 %</span>: $ <span id="totalIva">0,00</span></span>
                 <span class="total-final">Total: $ <strong id="totalGeneral">0,00</strong></span>
             </div>
 
@@ -139,7 +135,7 @@
         </form>
     </section>
 
-   
+    <!-- 2. Comprobantes -->
     <section class="tarjeta">
         <div class="cabecera-seccion">
             <h2>2. Comprobantes</h2>
@@ -167,7 +163,7 @@
     </section>
 </main>
 
-
+<!-- Modal: buscar cliente -->
 <dialog id="dlgCliente" class="modal">
     <div class="modal-cabecera">
         <h2>Buscar cliente</h2>
@@ -189,7 +185,7 @@
     </div>
 </dialog>
 
-
+<!-- Modal: agregar artículos (la lista se eligió antes, en el formulario) -->
 <dialog id="dlgArticulo" class="modal">
     <div class="modal-cabecera">
         <h2>Agregar artículos</h2>
@@ -197,9 +193,6 @@
     </div>
     <div class="modal-cuerpo">
         <div class="barra-modal">
-            <label>Vender como
-                <select id="listaModal"></select>
-            </label>
             <label>Categoría
                 <select id="rubroModal"><option value="0">Todas las categorías</option></select>
             </label>
@@ -216,8 +209,8 @@
                         <th>Código</th>
                         <th>Denominación</th>
                         <th>Rubro</th>
-                        <th class="num">Precio lista</th>
-                        <th class="num">Precio final</th>
+                        <th class="num">Precio lista (neto)</th>
+                        <th class="num">Precio final (c/ IVA)</th>
                         <th></th>
                     </tr>
                 </thead>
@@ -228,7 +221,7 @@
     </div>
 </dialog>
 
-
+<!-- Modal: nuevo cliente -->
 <dialog id="dlgNuevoCliente" class="modal">
     <div class="modal-cabecera">
         <h2>Nuevo cliente</h2>

@@ -1,10 +1,12 @@
 import { ApiError, FacturaService } from "./service/FacturaService.js";
 import { SelectorModal, renderPaginador } from "./ui/componentes.js";
-const IVA = 0.21;
+const IVA = 0.21; // debe coincidir con FacturaService.java
+const FACTURA_C = 11; // la Factura C no discrimina IVA
 const TAMANIO_PAGINA = 10;
 const TEXTO_CONSUMIDOR_FINAL = "Consumidor Final (sin identificar)";
 const service = new FacturaService();
 const formatoNumero = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// ---------- Estado en memoria ----------
 let renglones = [];
 let facturaEditandoId = null;
 let facturaResaltadaId = null;
@@ -13,7 +15,9 @@ let clienteFiltro = null;
 let condicionConsumidorFinalId = null;
 let destinoCliente = "form";
 let ultimaBusqueda = 0;
-const nombrePorLista = new Map();
+let tipoComprobanteActual = null; // 1 = A, 6 = B, 11 = C
+let listaVigenteId = ""; // lista con la que están calculados los renglones
+// ---------- Acceso al DOM ----------
 function el(id) {
     const elemento = document.getElementById(id);
     if (!elemento)
@@ -40,12 +44,10 @@ const selTipoMoneda = el("tipoMonedaId");
 const inObservaciones = el("observaciones");
 const infoTipo = el("infoTipo");
 const spanSubtotal = el("totalSubtotal");
-const spanDescuento = el("totalDescuento");
-const spanNeto = el("totalNeto");
+const etiquetaIva = el("etiquetaIva");
 const spanIva = el("totalIva");
 const spanTotal = el("totalGeneral");
 const btnGuardar = el("btnGuardarFactura");
-const selListaModal = el("listaModal");
 const selRubroModal = el("rubroModal");
 const contadorModal = el("contadorModal");
 const tbodyItems = el("tablaItems");
@@ -55,6 +57,7 @@ const resumen = el("resumenListado");
 const divMensajes = el("mensajes");
 const dlgCliente = el("dlgCliente");
 const btnNuevoCliente = el("btnNuevoCliente");
+// ---------- Mensajes ----------
 let temporizadorMensaje;
 function limpiarMensaje() {
     window.clearTimeout(temporizadorMensaje);
@@ -75,6 +78,7 @@ function mensajeDeError(error) {
     }
     return error instanceof Error ? error.message : "Error desconocido";
 }
+// ---------- Utilidades de DOM ----------
 function celda(texto) {
     const td = document.createElement("td");
     td.textContent = texto;
@@ -102,6 +106,34 @@ function llenarSelect(select, opciones, placeholder) {
     opciones.forEach((o) => select.add(new Option(o.descripcion, String(o.id))));
     autoseleccionarUnica(select);
 }
+// ---------- Cálculo de importes (mismas reglas y redondeos que FacturaService.java) ----------
+function redondear(valor) {
+    return Math.round(valor * 100) / 100;
+}
+// El IVA lo define el TIPO DE COMPROBANTE, no la lista: A y B suman 21 %, la C no tiene IVA
+function conIva() {
+    return tipoComprobanteActual !== FACTURA_C;
+}
+function precioConIva(neto) {
+    return conIva() ? redondear(neto * (1 + IVA)) : neto;
+}
+function subtotalSinIva(r) {
+    return redondear(r.precioNeto * (r.cantidad || 0));
+}
+function ivaRenglon(r) {
+    return conIva() ? redondear(subtotalSinIva(r) * IVA) : 0;
+}
+function totalRenglon(r) {
+    return redondear(subtotalSinIva(r) + ivaRenglon(r));
+}
+function describirTratamientoIva(tipo) {
+    switch (tipo) {
+        case 1: return "Factura A: los precios de la lista son netos y el IVA (21 %) se discrimina aparte.";
+        case 6: return "Factura B: el precio final incluye el IVA (21 %), que se informa como IVA contenido.";
+        default: return "Factura C: no discrimina IVA; el precio final es el precio de la lista.";
+    }
+}
+// ---------- Ventanas modales (explorador de clientes y de artículos) ----------
 const selectorClientes = new SelectorModal({
     dialog: dlgCliente,
     formBusqueda: el("formBuscarCliente"),
@@ -128,6 +160,7 @@ const selectorClientes = new SelectorModal({
         }
     }
 });
+// Lista los ListaPrecioArticulo de la lista elegida: precio neto de la lista y precio final (con IVA si corresponde)
 const selectorArticulos = new SelectorModal({
     dialog: el("dlgArticulo"),
     formBusqueda: el("formBuscarArticulo"),
@@ -135,7 +168,7 @@ const selectorArticulos = new SelectorModal({
     tbody: el("tablaArticulos"),
     paginador: el("paginadorArticulos"),
     columnas: 6,
-    cerrarAlElegir: false,
+    cerrarAlElegir: false, // se pueden agregar varios artículos seguidos
     textoBoton: "Agregar",
     buscar: (texto, pagina) => service.buscarArticulos(Number(selListaPrecio.value), Number(selRubroModal.value), texto, pagina),
     celdas: (a) => [
@@ -143,9 +176,7 @@ const selectorArticulos = new SelectorModal({
         a.denominacion,
         a.rubro,
         `$ ${formatoNumero.format(a.precioVenta)}`,
-        a.porcentajeDescuento > 0
-            ? `$ ${formatoNumero.format(a.precioFinal)} (-${a.porcentajeDescuento} %)`
-            : `$ ${formatoNumero.format(a.precioFinal)}`
+        `$ ${formatoNumero.format(precioConIva(a.precioVenta))}`
     ],
     alElegir: (a) => agregarArticulo(a)
 });
@@ -164,11 +195,15 @@ el("btnClienteForm").addEventListener("click", () => {
     btnNuevoCliente.hidden = false;
     selectorClientes.abrir();
 });
+function nombreListaActual() {
+    return selListaPrecio.selectedOptions[0]?.text ?? "";
+}
 function actualizarContadorModal() {
     const unidades = renglones.reduce((acc, r) => acc + (r.cantidad || 0), 0);
-    contadorModal.textContent = renglones.length === 0
+    const resumenFactura = renglones.length === 0
         ? "Todavía no agregaste artículos a la factura."
         : `En la factura: ${renglones.length} renglón${renglones.length === 1 ? "" : "es"} · ${unidades} unidades.`;
+    contadorModal.textContent = `Tipo de venta: ${nombreListaActual()}. ${resumenFactura}`;
 }
 function abrirModalArticulos() {
     if (!selListaPrecio.value) {
@@ -176,20 +211,13 @@ function abrirModalArticulos() {
         selListaPrecio.focus();
         return;
     }
-    selListaModal.replaceChildren(...Array.from(selListaPrecio.options)
-        .filter((o) => o.value !== "")
-        .map((o) => new Option(o.text, o.value)));
-    selListaModal.value = selListaPrecio.value;
     selRubroModal.value = "0";
     actualizarContadorModal();
     selectorArticulos.abrir();
 }
 selRubroModal.addEventListener("change", () => selectorArticulos.recargar());
-selListaModal.addEventListener("change", () => {
-    selListaPrecio.value = selListaModal.value; // la lista de la ventana y la del formulario van juntas
-    selectorArticulos.recargar();
-});
 el("btnAgregarItem").addEventListener("click", abrirModalArticulos);
+// ---------- Renglones de la factura ----------
 function agregarArticulo(a) {
     const existente = renglones.find((r) => r.listaPrecioArticuloId === a.id);
     if (existente) {
@@ -198,42 +226,41 @@ function agregarArticulo(a) {
     else {
         renglones.push({
             listaPrecioArticuloId: a.id,
-            listaPrecioId: a.listaPrecioId,
             articuloId: a.articuloId,
             codigo: a.codigo,
             denominacion: a.denominacion,
-            precioVenta: a.precioVenta,
-            porcentajeDescuento: a.porcentajeDescuento,
+            precioNeto: a.precioVenta,
             cantidad: 1
         });
     }
     renderRenglones();
     actualizarContadorModal();
 }
-function precioFinal(r) {
-    return r.precioVenta * (1 - r.porcentajeDescuento / 100);
-}
-function brutoRenglon(r) {
-    return r.precioVenta * (r.cantidad || 0);
-}
-function netoRenglon(r) {
-    return precioFinal(r) * (r.cantidad || 0);
-}
 function actualizarTotales() {
-    const subtotal = renglones.reduce((acc, r) => acc + brutoRenglon(r), 0);
-    const neto = renglones.reduce((acc, r) => acc + netoRenglon(r), 0);
+    const subtotal = redondear(renglones.reduce((acc, r) => acc + subtotalSinIva(r), 0));
+    const iva = redondear(renglones.reduce((acc, r) => acc + ivaRenglon(r), 0));
+    switch (tipoComprobanteActual) {
+        case 1:
+            etiquetaIva.textContent = "IVA 21 % (discriminado)";
+            break;
+        case 6:
+            etiquetaIva.textContent = "IVA 21 % (contenido)";
+            break;
+        case FACTURA_C:
+            etiquetaIva.textContent = "IVA (Factura C: no se discrimina)";
+            break;
+        default: etiquetaIva.textContent = "IVA 21 %";
+    }
     spanSubtotal.textContent = formatoNumero.format(subtotal);
-    spanDescuento.textContent = formatoNumero.format(subtotal - neto);
-    spanNeto.textContent = formatoNumero.format(neto);
-    spanIva.textContent = formatoNumero.format(neto * IVA);
-    spanTotal.textContent = formatoNumero.format(neto * (1 + IVA));
+    spanIva.textContent = formatoNumero.format(iva);
+    spanTotal.textContent = formatoNumero.format(redondear(subtotal + iva));
 }
 function renderRenglones() {
     tbodyItems.replaceChildren();
     if (renglones.length === 0) {
         const tr = document.createElement("tr");
         const td = celda("Todavía no agregaste artículos. Usá el botón “+ Agregar artículos”.");
-        td.colSpan = 8;
+        td.colSpan = 6;
         tr.appendChild(td);
         tbodyItems.appendChild(tr);
         actualizarTotales();
@@ -241,12 +268,6 @@ function renderRenglones() {
     }
     renglones.forEach((renglon) => {
         const tr = document.createElement("tr");
-        const selLista = document.createElement("select");
-        nombrePorLista.forEach((nombre, id) => selLista.add(new Option(nombre, String(id))));
-        selLista.value = String(renglon.listaPrecioId);
-        selLista.addEventListener("change", () => void cambiarListaRenglon(renglon, Number(selLista.value)));
-        const tdLista = document.createElement("td");
-        tdLista.appendChild(selLista);
         const inCantidad = document.createElement("input");
         inCantidad.type = "number";
         inCantidad.min = "1";
@@ -255,18 +276,17 @@ function renderRenglones() {
         inCantidad.value = String(renglon.cantidad);
         const tdCantidad = document.createElement("td");
         tdCantidad.appendChild(inCantidad);
-        const tdLista$ = celda(formatoNumero.format(renglon.precioVenta));
-        tdLista$.classList.add("num");
-        const tdDto = celda(renglon.porcentajeDescuento > 0 ? `${renglon.porcentajeDescuento} %` : "-");
-        tdDto.classList.add("num");
-        const tdFinal = celda(formatoNumero.format(precioFinal(renglon)));
+        const tdPrecio = celda(formatoNumero.format(renglon.precioNeto));
+        tdPrecio.classList.add("num");
+        const tdSubtotal = celda(formatoNumero.format(subtotalSinIva(renglon)));
+        tdSubtotal.classList.add("num");
+        const tdFinal = celda(formatoNumero.format(totalRenglon(renglon)));
         tdFinal.classList.add("num");
-        const tdNeto = celda(formatoNumero.format(netoRenglon(renglon)));
-        tdNeto.classList.add("num");
         // Solo se actualizan los números: no se redibuja la tabla para no perder el foco
         inCantidad.addEventListener("input", () => {
             renglon.cantidad = Number(inCantidad.value);
-            tdNeto.textContent = formatoNumero.format(netoRenglon(renglon));
+            tdSubtotal.textContent = formatoNumero.format(subtotalSinIva(renglon));
+            tdFinal.textContent = formatoNumero.format(totalRenglon(renglon));
             actualizarTotales();
         });
         const btnQuitar = document.createElement("button");
@@ -279,38 +299,53 @@ function renderRenglones() {
         });
         const tdAccion = document.createElement("td");
         tdAccion.appendChild(btnQuitar);
-        tr.append(celda(`${renglon.codigo} - ${renglon.denominacion}`), tdLista, tdCantidad, tdLista$, tdDto, tdFinal, tdNeto, tdAccion);
+        tr.append(celda(`${renglon.codigo} - ${renglon.denominacion}`), tdCantidad, tdPrecio, tdSubtotal, tdFinal, tdAccion);
         tbodyItems.appendChild(tr);
     });
     actualizarTotales();
 }
-async function cambiarListaRenglon(r, nuevaListaId) {
+// Pasa todos los renglones al precio vigente de la lista indicada (ListaPrecioArticulo de cada artículo en esa lista)
+async function repreciar(listaId) {
+    if (renglones.length === 0)
+        return;
     try {
-        const precios = await service.obtenerPrecios(nuevaListaId, [r.articuloId]);
-        const p = precios.find((x) => x.articuloId === r.articuloId);
-        if (!p) {
-            mostrarMensaje(`“${r.denominacion}” no tiene precio vigente en ${nombrePorLista.get(nuevaListaId) ?? "esa lista"}`, "error");
-            renderRenglones();
-            return;
-        }
-        const otro = renglones.find((x) => x !== r && x.listaPrecioArticuloId === p.id);
-        if (otro) {
-            otro.cantidad += r.cantidad; // ya había un renglón igual: se suman
-            renglones.splice(renglones.indexOf(r), 1);
-        }
-        else {
+        const ids = Array.from(new Set(renglones.map((r) => r.articuloId)));
+        const precios = await service.obtenerPrecios(listaId, ids);
+        const porArticulo = new Map(precios.map((p) => [p.articuloId, p]));
+        const sinPrecio = [];
+        renglones = renglones.filter((r) => {
+            const p = porArticulo.get(r.articuloId);
+            if (!p) {
+                sinPrecio.push(r.denominacion);
+                return false; // sin precio vigente en esa lista no se puede facturar
+            }
             r.listaPrecioArticuloId = p.id;
-            r.listaPrecioId = p.listaPrecioId;
-            r.precioVenta = p.precioVenta;
-            r.porcentajeDescuento = p.porcentajeDescuento;
-        }
+            r.precioNeto = p.precioVenta;
+            return true;
+        });
         renderRenglones();
+        if (sinPrecio.length > 0) {
+            mostrarMensaje(`Se quitaron artículos sin precio vigente en esta lista: ${sinPrecio.join(", ")}`, "error");
+        }
     }
     catch (error) {
         mostrarMensaje(mensajeDeError(error), "error");
-        renderRenglones();
     }
 }
+// Cambiar el tipo de venta con artículos cargados recalcula toda la factura con la nueva lista
+selListaPrecio.addEventListener("change", async () => {
+    const nueva = selListaPrecio.value;
+    if (renglones.length === 0) {
+        listaVigenteId = nueva;
+        return;
+    }
+    if (!nueva || !confirm("Cambiar el tipo de venta recalcula los precios de los artículos de la factura con la nueva lista.\n\n¿Continuar?")) {
+        selListaPrecio.value = listaVigenteId;
+        return;
+    }
+    listaVigenteId = nueva;
+    await repreciar(Number(nueva));
+});
 // ---------- Cliente y tipo de comprobante ----------
 // null = Consumidor Final (la factura se guarda sin cliente)
 async function aplicarCliente(c) {
@@ -321,34 +356,43 @@ async function aplicarCliente(c) {
         selCondicionIva.value = String(condicion);
     await actualizarTipoComprobante();
 }
-// Muestra la clase de factura que corresponde y, en modo de prueba, deja elegir entre varias
+// Define la clase de factura (A, B o C) y con ella el tratamiento del IVA de toda la factura
 async function actualizarTipoComprobante(preferido = null) {
     infoTipo.className = "info-tipo";
     campoTipo.hidden = true;
     selTipoComprobante.replaceChildren();
     if (!selCondicionIva.value) {
+        tipoComprobanteActual = null;
         infoTipo.textContent = "Elegí la condición IVA para ver qué tipo de factura corresponde.";
+        renderRenglones();
         return;
     }
     try {
         const o = await service.obtenerTiposComprobante(Number(selCondicionIva.value));
         const sugerida = o.opciones.find((t) => t.codigo === o.sugerido);
+        let tipo = o.sugerido;
         if (o.elegible) {
             o.opciones.forEach((t) => selTipoComprobante.add(new Option(`Factura ${t.letra} (cód. ${t.codigo})`, String(t.codigo))));
-            const deseado = preferido !== null && o.opciones.some((t) => t.codigo === preferido) ? preferido : o.sugerido;
-            selTipoComprobante.value = String(deseado);
+            tipo = preferido !== null && o.opciones.some((t) => t.codigo === preferido) ? preferido : o.sugerido;
+            selTipoComprobante.value = String(tipo);
             campoTipo.hidden = false;
             infoTipo.textContent =
-                `Modo de prueba: podés elegir la clase de factura. Según la norma correspondería la Factura ${sugerida?.letra ?? ""}.`;
+                `Modo de prueba: podés elegir la clase de factura. Según la norma correspondería la Factura ${sugerida?.letra ?? ""}. `
+                    + describirTratamientoIva(tipo);
         }
         else if (sugerida) {
-            infoTipo.textContent = `Se emitirá Factura ${sugerida.letra} (cód. ${sugerida.codigo}): ${sugerida.descripcion}.`;
+            infoTipo.textContent =
+                `Se emitirá Factura ${sugerida.letra} (cód. ${sugerida.codigo}): ${sugerida.descripcion}. `
+                    + describirTratamientoIva(tipo);
         }
+        tipoComprobanteActual = tipo;
     }
     catch (error) {
+        tipoComprobanteActual = null;
         infoTipo.className = "info-tipo advertencia";
         infoTipo.textContent = mensajeDeError(error);
     }
+    renderRenglones(); // el IVA de los renglones depende del tipo
 }
 // La condición IVA manda: si el cliente elegido tiene otra condición, se vuelve a Consumidor Final
 selCondicionIva.addEventListener("change", () => {
@@ -360,6 +404,10 @@ selCondicionIva.addEventListener("change", () => {
     }
     void actualizarTipoComprobante();
 });
+selTipoComprobante.addEventListener("change", () => {
+    void actualizarTipoComprobante(Number(selTipoComprobante.value));
+});
+// ---------- Formulario de factura ----------
 async function abrirFormulario(factura) {
     facturaEditandoId = factura ? factura.id : null;
     tituloFactura.textContent = factura ? `Editar borrador #${factura.id}` : "Nueva factura";
@@ -376,32 +424,33 @@ async function abrirFormulario(factura) {
         selCondicionIva.value = String(factura.condicionIvaId);
         selPuntoVenta.value = String(factura.puntoVentaId);
         selTipoMoneda.value = String(factura.tipoMonedaId);
+        if (factura.listaPrecioId)
+            selListaPrecio.value = String(factura.listaPrecioId);
         renglones = factura.detalles.map((d) => ({
             listaPrecioArticuloId: d.listaPrecioArticuloId,
-            listaPrecioId: d.listaPrecioId,
             articuloId: d.articuloId,
             codigo: d.codigo,
             denominacion: d.denominacion,
-            precioVenta: d.precioUnitario,
-            porcentajeDescuento: d.porcentajeDescuento,
+            precioNeto: d.precioUnitario,
             cantidad: d.cantidad
         }));
-        // El tipo de venta de los artículos NUEVOS arranca con el del primer renglón
-        if (renglones.length > 0)
-            selListaPrecio.value = String(renglones[0].listaPrecioId);
     }
     else {
         clienteForm = null;
         inClienteForm.value = TEXTO_CONSUMIDOR_FINAL;
         renglones = [];
         if (selListaPrecio.options.length > 1)
-            selListaPrecio.selectedIndex = 1; // la primera lista: Minorista
+            selListaPrecio.selectedIndex = 1; // Minorista por defecto
     }
+    listaVigenteId = selListaPrecio.value;
     renderRenglones();
     seccionFactura.hidden = false;
     seccionFactura.scrollIntoView({ behavior: "smooth", block: "start" });
     if (factura) {
         await actualizarTipoComprobante(factura.tipoComprobante);
+        // Al guardar se recalcula con el precio vigente: se muestra ya con esos precios
+        if (selListaPrecio.value)
+            await repreciar(Number(selListaPrecio.value));
     }
     else {
         await aplicarCliente(null); // alta nueva: Consumidor Final por defecto
@@ -429,6 +478,7 @@ formFactura.addEventListener("submit", async (e) => {
         condicionIvaId: Number(selCondicionIva.value),
         puntoVentaId: Number(selPuntoVenta.value),
         tipoMonedaId: Number(selTipoMoneda.value),
+        listaPrecioId: Number(selListaPrecio.value),
         tipoComprobante: selTipoComprobante.value ? Number(selTipoComprobante.value) : null,
         observaciones: inObservaciones.value.trim(),
         detalles: renglones.map((r) => ({
@@ -459,6 +509,7 @@ formFactura.addEventListener("submit", async (e) => {
         btnGuardar.textContent = "Guardar";
     }
 });
+// ---------- Listado de facturas ----------
 function boton(texto, accion, id, clase = "", titulo = "") {
     const b = document.createElement("button");
     b.type = "button";
@@ -540,6 +591,7 @@ function renderFacturas(res) {
         facturaResaltadaId = null;
     }
 }
+// ---------- Filtros ----------
 function leerFiltros() {
     const filtros = {};
     if (inNumero.value !== "")
@@ -602,6 +654,7 @@ el("btnLimpiar").addEventListener("click", () => {
     limpiarMensaje();
     void buscar(0);
 });
+// ---------- Acciones del listado ----------
 async function editar(id) {
     const factura = await service.obtenerFactura(id);
     limpiarMensaje();
@@ -677,6 +730,7 @@ tbodyFacturas.addEventListener("click", async (e) => {
         target.disabled = false;
     }
 });
+// ---------- Alta de cliente ----------
 const dlgNuevoCliente = el("dlgNuevoCliente");
 const formNuevoCliente = el("formNuevoCliente");
 const ncDenominacion = el("ncDenominacion");
@@ -717,6 +771,7 @@ formNuevoCliente.addEventListener("submit", async (e) => {
         const c = await service.crearCliente(request);
         dlgNuevoCliente.close();
         dlgCliente.close();
+        // El cliente recién creado queda seleccionado en la factura
         await aplicarCliente({
             id: c.id,
             texto: `${c.denominacion} (${c.cuitCuil})`,
@@ -733,6 +788,7 @@ formNuevoCliente.addEventListener("submit", async (e) => {
         btnGuardarCliente.textContent = "Guardar cliente";
     }
 });
+// ---------- Catálogos ----------
 async function cargarCatalogos() {
     const [iva, puntos, monedas, listas, consumidor, rubros] = await Promise.allSettled([
         service.obtenerCondicionesIva(),
@@ -755,13 +811,9 @@ async function cargarCatalogos() {
     aplicar(iva, selCondicionIva, "Seleccioná condición IVA", "condiciones IVA");
     aplicar(puntos, selPuntoVenta, "Seleccioná punto de venta", "puntos de venta");
     aplicar(monedas, selTipoMoneda, "Seleccioná moneda", "monedas");
+    // Listas (contexto comercial): Compra Minorista / Compra Mayorista
     if (listas.status === "fulfilled") {
-        nombrePorLista.clear();
-        listas.value.forEach((l) => nombrePorLista.set(l.id, l.descripcion));
-        llenarSelect(selListaPrecio, listas.value.map((l) => ({
-            id: l.id,
-            descripcion: l.descuento > 0 ? `${l.descripcion} (${l.descuento} % de descuento)` : l.descripcion
-        })), "Seleccioná el tipo de venta");
+        llenarSelect(selListaPrecio, listas.value.map((l) => ({ id: l.id, descripcion: l.descripcion })), "Seleccioná el tipo de venta");
     }
     else {
         selListaPrecio.replaceChildren(new Option("Error al cargar listas de precios", ""));

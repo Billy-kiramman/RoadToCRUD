@@ -61,15 +61,14 @@ public class FacturaPdfService {
             doc.open();
 
             int tipo = f.getTipoComprobante() == null ? 11 : f.getTipoComprobante();
-            boolean discrimina = tipo != 11;
 
             doc.add(cabecera(f, tipo));
             doc.add(espacio());
             doc.add(datosCliente(f));
             doc.add(espacio());
-            doc.add(tablaDetalle(f, discrimina));
+            doc.add(tablaDetalle(f, tipo));
             doc.add(espacio());
-            doc.add(totales(f, discrimina));
+            doc.add(totales(f, tipo));
             doc.add(espacio());
             doc.add(pie(f, tipo));
 
@@ -134,13 +133,16 @@ public class FacturaPdfService {
         return t;
     }
 
-    private PdfPTable tablaDetalle(FacturaVenta f, boolean discrimina) {
+    private PdfPTable tablaDetalle(FacturaVenta f, int tipo) {
+        boolean discrimina = tipo == 1;       // Factura A
+        boolean ivaIncluido = tipo == 6;      // Factura B: precio unitario con IVA contenido
+
         List<String> titulos = discrimina
-                ? List.of("Código", "Descripción", "Cant.", "Precio unit.", "% Bonif.", "Neto", "IVA 21%", "Subtotal")
-                : List.of("Código", "Descripción", "Cant.", "Precio unit.", "% Bonif.", "Subtotal");
+                ? List.of("Código", "Descripción", "Cant.", "Precio unit.", "Neto", "IVA 21%", "Subtotal")
+                : List.of("Código", "Descripción", "Cant.", "Precio unit.", "Subtotal");
         float[] anchos = discrimina
-                ? new float[]{9, 29, 7, 12, 8, 11, 11, 13}
-                : new float[]{10, 40, 8, 14, 10, 18};
+                ? new float[]{10, 32, 8, 14, 12, 11, 13}
+                : new float[]{12, 44, 9, 17, 18};
 
         PdfPTable t = new PdfPTable(anchos);
         t.setWidthPercentage(100);
@@ -155,11 +157,12 @@ public class FacturaPdfService {
         for (FacturaVentaDetalle d : f.getDetalles()) {
             List<String> fila = new ArrayList<>();
             Articulo art = d.getListaPrecioArticulo().getArticulo();
+            double cant = d.getCantidad();
+
             fila.add(art.getCodigo());
             fila.add(d.getDescripcion() != null ? d.getDescripcion() : art.getDenominacion());
-            fila.add(String.valueOf((long) d.getCantidad()));
-            fila.add(dinero(d.getPrecioUnitario()));
-            fila.add(dinero(d.getPorcentajeBonificacion()));
+            fila.add(String.valueOf((long) cant));
+            fila.add(dinero(ivaIncluido && cant > 0 ? d.getImporteSubtotal() / cant : d.getPrecioUnitario()));
             if (discrimina) {
                 fila.add(dinero(d.getImporteNeto()));
                 fila.add(dinero(d.getImporteIva()));
@@ -174,13 +177,14 @@ public class FacturaPdfService {
         return t;
     }
 
-    private PdfPTable totales(FacturaVenta f, boolean discrimina) {
+    private PdfPTable totales(FacturaVenta f, int tipo) {
         PdfPTable t = new PdfPTable(new float[]{70, 30});
         t.setWidthPercentage(100);
 
-        if (discrimina) {
-            double neto = f.getDetalles().stream().mapToDouble(FacturaVentaDetalle::getImporteNeto).sum();
-            double iva = f.getDetalles().stream().mapToDouble(FacturaVentaDetalle::getImporteIva).sum();
+        double neto = f.getDetalles().stream().mapToDouble(FacturaVentaDetalle::getImporteNeto).sum();
+        double iva = f.getDetalles().stream().mapToDouble(FacturaVentaDetalle::getImporteIva).sum();
+
+        if (tipo == 1) {   // Factura A: IVA discriminado
             t.addCell(celda("Importe neto gravado:", NORMAL, Element.ALIGN_RIGHT, Rectangle.NO_BORDER));
             t.addCell(celda("$ " + dinero(neto), NORMAL, Element.ALIGN_RIGHT, Rectangle.NO_BORDER));
             t.addCell(celda("IVA 21%:", NORMAL, Element.ALIGN_RIGHT, Rectangle.NO_BORDER));
@@ -188,6 +192,12 @@ public class FacturaPdfService {
         }
         t.addCell(celda("IMPORTE TOTAL:", NEGRITA, Element.ALIGN_RIGHT, Rectangle.NO_BORDER));
         t.addCell(celda("$ " + dinero(f.getImporteTotal()), NEGRITA, Element.ALIGN_RIGHT, Rectangle.NO_BORDER));
+
+        if (tipo == 6) {   // Factura B: el precio incluye el IVA, que se informa como contenido
+            t.addCell(celda("Régimen de Transparencia Fiscal al Consumidor (Ley 27.743) - IVA contenido:",
+                    CHICA, Element.ALIGN_RIGHT, Rectangle.NO_BORDER));
+            t.addCell(celda("$ " + dinero(iva), CHICA, Element.ALIGN_RIGHT, Rectangle.NO_BORDER));
+        }
         return t;
     }
 

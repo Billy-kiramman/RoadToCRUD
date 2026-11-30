@@ -115,17 +115,11 @@ public class CatalogoRestController {
 
     private ListaPrecioArticuloDTO aOpcionArticulo(ListaPrecioArticulo lpa) {
         var articulo = lpa.getArticulo();
-        var lista = lpa.getListaPrecio();
-
-        double descuento = lista.getPorcentajeDescuento() == null ? 0.0 : lista.getPorcentajeDescuento();
-        double precio = lpa.getPrecioVenta();
-        double precioFinal = Math.round(precio * (1 - descuento / 100.0) * 100.0) / 100.0;
-
         return new ListaPrecioArticuloDTO(
-                lpa.getId(), lista.getId(), articulo.getId(),
+                lpa.getId(), lpa.getListaPrecio().getId(), articulo.getId(),
                 articulo.getCodigo(), articulo.getDenominacion(),
                 articulo.getRubro() == null ? "" : articulo.getRubro().getDenominacion(),
-                precio, descuento, precioFinal);
+                lpa.getPrecioVenta());
     }
 
 

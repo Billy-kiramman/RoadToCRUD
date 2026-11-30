@@ -4,10 +4,11 @@ export interface FacturaDetalleRequestDTO {
 }
 
 export interface FacturaRequestDTO {
-    clienteId: number | null;        
+    clienteId: number | null;          // null = Consumidor Final
     condicionIvaId: number;
     puntoVentaId: number;
     tipoMonedaId: number;
+    listaPrecioId: number;             // tipo de venta de TODA la factura
     tipoComprobante?: number | null;
     observaciones?: string;
     detalles: FacturaDetalleRequestDTO[];
@@ -54,12 +55,10 @@ export interface PaginaDTO<T> {
 
 export interface ItemEdicionDTO {
     listaPrecioArticuloId: number;
-    listaPrecioId: number;
     articuloId: number;
     codigo: string;
     denominacion: string;
-    precioUnitario: number;        
-    porcentajeDescuento: number;   
+    precioUnitario: number;        // precio neto
     cantidad: number;
 }
 
@@ -74,6 +73,7 @@ export interface FacturaEdicionDTO {
     condicionIvaId: number;
     puntoVentaId: number;
     tipoMonedaId: number;
+    listaPrecioId: number | null;
     tipoComprobante: number | null;
     observaciones: string | null;
     detalles: ItemEdicionDTO[];
@@ -92,7 +92,7 @@ export interface ClienteOpcionDTO {
     condicionIvaId: number | null;
 }
 
-
+// Un artículo en el contexto comercial de una lista (ListaPrecioArticulo)
 export interface ListaPrecioArticuloDTO {
     id: number;                    // id del ListaPrecioArticulo
     listaPrecioId: number;
@@ -100,9 +100,7 @@ export interface ListaPrecioArticuloDTO {
     codigo: string;
     denominacion: string;
     rubro: string;
-    precioVenta: number;           // precio de lista
-    porcentajeDescuento: number;   // descuento de la ListaPrecio
-    precioFinal: number;           // precio con el descuento ya aplicado
+    precioVenta: number;           // precio NETO de esa lista
 }
 
 export interface TipoComprobanteDTO {
