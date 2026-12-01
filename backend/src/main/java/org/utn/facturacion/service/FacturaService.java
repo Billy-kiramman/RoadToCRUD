@@ -91,6 +91,10 @@ public class FacturaService {
             w.append(" AND f.estado = :estado");
             p.put("estado", fl.estado().trim().toUpperCase());
         }
+        if (fl.montoMinimo() != null) {
+            w.append(" AND f.importeTotal >= :montoMinimo");
+            p.put("montoMinimo", fl.montoMinimo());
+        }
         return new Where(w.toString(), p);
     }
 

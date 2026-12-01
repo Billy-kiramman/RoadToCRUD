@@ -30,10 +30,11 @@ public class FacturaRestController {
             @RequestParam(required = false) Long clienteId,
             @RequestParam(required = false) Boolean informada,
             @RequestParam(required = false) String estado,
+            @RequestParam(required = false) Double montoMinimo,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size
     ) {
-        FacturaFiltroDTO filtro = new FacturaFiltroDTO(numero, fechaDesde, fechaHasta, clienteId, informada, estado);
+        FacturaFiltroDTO filtro = new FacturaFiltroDTO(numero, fechaDesde, fechaHasta, clienteId, informada, estado, montoMinimo);
         return facturaService.buscarFacturas(filtro, page, size);
     }
 
