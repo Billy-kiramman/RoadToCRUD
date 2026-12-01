@@ -13,6 +13,7 @@ import org.utn.facturacion.entity.Cliente;
 import org.utn.facturacion.entity.ListaPrecioArticulo;
 import org.utn.facturacion.exception.ResourceNotFoundException;
 import org.utn.facturacion.repository.*;
+import org.utn.facturacion.service.ListaPrecioArticuloMapper;
 
 import java.util.Collection;
 import java.util.Comparator;
@@ -34,6 +35,8 @@ public class CatalogoRestController {
     private final ListaPrecioArticuloRepository listaPrecioArticuloRepository;
     private final RubroRepository rubroRepository;
     private final ArcaFacturacionService arca;
+    private final ListaPrecioArticuloMapper listaPrecioArticuloMapper;
+
 
 
     @GetMapping("/clientes/buscar")
@@ -100,7 +103,8 @@ public class CatalogoRestController {
                 Sort.by("articulo.denominacion"));
         return PaginaDTO.de(
                 listaPrecioArticuloRepository.buscar(listaPrecioId, rubroId, texto.trim(), pageable),
-                this::aOpcionArticulo);
+                listaPrecioArticuloMapper::aDto);
+
     }
 
 
@@ -108,19 +112,11 @@ public class CatalogoRestController {
     public List<ListaPrecioArticuloDTO> precios(@RequestParam Long listaPrecioId,
                                                 @RequestParam Collection<Long> articuloIds) {
         return listaPrecioArticuloRepository.buscarVigentes(listaPrecioId, articuloIds).stream()
-                .map(this::aOpcionArticulo)
+                .map(listaPrecioArticuloMapper::aDto)
                 .toList();
     }
 
 
-    private ListaPrecioArticuloDTO aOpcionArticulo(ListaPrecioArticulo lpa) {
-        var articulo = lpa.getArticulo();
-        return new ListaPrecioArticuloDTO(
-                lpa.getId(), lpa.getListaPrecio().getId(), articulo.getId(),
-                articulo.getCodigo(), articulo.getDenominacion(),
-                articulo.getRubro() == null ? "" : articulo.getRubro().getDenominacion(),
-                lpa.getPrecioVenta());
-    }
 
 
 

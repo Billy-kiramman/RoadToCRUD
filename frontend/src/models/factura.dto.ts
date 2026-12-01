@@ -7,8 +7,7 @@ export interface FacturaRequestDTO {
     clienteId: number | null;          // null = Consumidor Final
     condicionIvaId: number;
     puntoVentaId: number;
-    tipoMonedaId: number;
-    listaPrecioId: number;             // tipo de venta de TODA la factura
+    tipoMonedaId: number;             // tipo de venta de TODA la factura
     tipoComprobante?: number | null;
     observaciones?: string;
     detalles: FacturaDetalleRequestDTO[];
@@ -54,11 +53,8 @@ export interface PaginaDTO<T> {
 }
 
 export interface ItemEdicionDTO {
-    listaPrecioArticuloId: number;
-    articuloId: number;
-    codigo: string;
-    denominacion: string;
-    precioUnitario: number;        // precio neto
+    listaPrecioArticulo: ListaPrecioArticuloDTO;   // trae artículo, lista y precio
+    precioUnitario: number;
     cantidad: number;
 }
 

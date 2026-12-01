@@ -58,6 +58,7 @@ public class FacturaService {
     private final TipoMonedaRepository tipoMonedaRepository;
     private final ListaPrecioArticuloRepository listaPrecioArticuloRepository;
     private final ArcaFacturacionService arca;
+    private final ListaPrecioArticuloMapper listaPrecioArticuloMapper;
 
     // ===================== CONSULTAS =====================
 
@@ -118,25 +119,17 @@ public class FacturaService {
         FacturaVenta f = buscarFactura(id);
         Cliente c = f.getCliente();   // null = Consumidor Final
 
-        Long listaPrecioId = f.getDetalles().isEmpty() ? null
-                : f.getDetalles().get(0).getListaPrecioArticulo().getListaPrecio().getId();
-
         return new FacturaEdicionDTO(
                 f.getId(), f.getNumero(), f.getPuntoVenta().getNumero(), f.getEstado(), esInformada(f),
                 c == null ? null : c.getId(),
                 c == null ? CONSUMIDOR_FINAL : c.getDenominacion(),
                 f.getCondicionIva().getId(), f.getPuntoVenta().getId(), f.getTipoMoneda().getId(),
-                listaPrecioId,
                 f.getTipoComprobante(),
                 f.getObservaciones(),
                 f.getDetalles().stream()
-                        .map(d -> {
-                            ListaPrecioArticulo lpa = d.getListaPrecioArticulo();
-                            Articulo art = lpa.getArticulo();
-                            return new FacturaEdicionDTO.ItemDTO(
-                                    lpa.getId(), art.getId(), art.getCodigo(), art.getDenominacion(),
-                                    d.getPrecioUnitario(), d.getCantidad());
-                        })
+                        .map(d -> new FacturaEdicionDTO.ItemDTO(
+                                listaPrecioArticuloMapper.aDto(d.getListaPrecioArticulo()),
+                                d.getPrecioUnitario(), d.getCantidad()))
                         .toList());
     }
 
@@ -336,8 +329,8 @@ public class FacturaService {
      *   - Factura C: no hay IVA; el precio final es el precio de la lista.
      */
     private void armarDetalles(FacturaVenta factura, FacturaRequestDTO dto) {
-        int tipo = arca.tipoFactura(factura);        // usa la condición IVA y el tipo elegido ya cargados
-        boolean conIva = tipo != FACTURA_C;
+        boolean conIva = arca.tipoFactura(factura) != FACTURA_C;
+        Long listaId = null;
 
         for (FacturaDetalleRequestDTO detalleDTO : dto.getDetalles()) {
             ListaPrecioArticulo lpa = listaPrecioArticuloRepository
@@ -346,12 +339,14 @@ public class FacturaService {
                             "El precio de lista " + detalleDTO.getListaPrecioArticuloId()
                                     + " no existe o fue dado de baja"));
 
-            if (lpa.getListaPrecio().getId() != dto.getListaPrecioId().longValue()) {
-                throw new IllegalStateException("El artículo " + lpa.getArticulo().getCodigo()
-                        + " pertenece a otra lista de precios: una factura se emite con una sola lista");
+            long listaDelRenglon = lpa.getListaPrecio().getId();
+            if (listaId == null) {
+                listaId = listaDelRenglon;
+            } else if (listaId != listaDelRenglon) {
+                throw new IllegalStateException("Una factura se emite con una sola lista de precios");
             }
 
-            double precio = lpa.getPrecioVenta();                      // precio neto de la lista
+            double precio = lpa.getPrecioVenta();
             double neto = redondear(precio * detalleDTO.getCantidad());
             double iva = conIva ? redondear(neto * IVA) : 0.0;
 
@@ -359,7 +354,7 @@ public class FacturaService {
             detalle.setListaPrecioArticulo(lpa);
             detalle.setDescripcion(lpa.getArticulo().getDenominacion());
             detalle.setCantidad(detalleDTO.getCantidad());
-            detalle.setPrecioUnitario(precio);                         // precio congelado
+            detalle.setPrecioUnitario(precio);
             detalle.setPorcentajeBonificacion(0.0);
             detalle.setImporteNeto(neto);
             detalle.setImporteIva(iva);

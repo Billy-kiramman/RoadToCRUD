@@ -14,8 +14,7 @@ import java.util.List;
 @NoArgsConstructor
 public class FacturaRequestDTO {
 
-    // null = Consumidor Final
-    private Long clienteId;
+    private Long clienteId;   // null = Consumidor Final
 
     @NotNull(message = "La condición IVA es obligatoria")
     private Long condicionIvaId;
@@ -26,12 +25,7 @@ public class FacturaRequestDTO {
     @NotNull(message = "El tipo de moneda es obligatorio")
     private Long tipoMonedaId;
 
-    // Tipo de venta de TODA la factura (Minorista o Mayorista)
-    @NotNull(message = "El tipo de venta (lista de precios) es obligatorio")
-    private Long listaPrecioId;
-
-    // Solo se usa si arca.permitir-elegir-tipo=true; si es null se calcula por la norma
-    private Integer tipoComprobante;
+    private Integer tipoComprobante;   // solo con arca.permitir-elegir-tipo=true
 
     @Size(max = 255, message = "Las observaciones no pueden superar los 255 caracteres")
     private String observaciones;

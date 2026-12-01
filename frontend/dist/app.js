@@ -118,7 +118,7 @@ function precioConIva(neto) {
     return conIva() ? redondear(neto * (1 + IVA)) : neto;
 }
 function subtotalSinIva(r) {
-    return redondear(r.precioNeto * (r.cantidad || 0));
+    return redondear(r.listaPrecioArticulo.precioVenta * (r.cantidad || 0));
 }
 function ivaRenglon(r) {
     return conIva() ? redondear(subtotalSinIva(r) * IVA) : 0;
@@ -128,8 +128,8 @@ function totalRenglon(r) {
 }
 function describirTratamientoIva(tipo) {
     switch (tipo) {
-        case 1: return "Factura A: los precios de la lista son netos y el IVA (21 %) se discrimina aparte.";
-        case 6: return "Factura B: el precio final incluye el IVA (21 %), que se informa como IVA contenido.";
+        case 1:
+        case 6: return `Factura ${tipo === 1 ? "A" : "B"}: el IVA (21 %) se discrimina en una columna aparte.`;
         default: return "Factura C: no discrimina IVA; el precio final es el precio de la lista.";
     }
 }
@@ -219,19 +219,12 @@ selRubroModal.addEventListener("change", () => selectorArticulos.recargar());
 el("btnAgregarItem").addEventListener("click", abrirModalArticulos);
 // ---------- Renglones de la factura ----------
 function agregarArticulo(a) {
-    const existente = renglones.find((r) => r.listaPrecioArticuloId === a.id);
+    const existente = renglones.find((r) => r.listaPrecioArticulo.id === a.id);
     if (existente) {
         existente.cantidad += 1;
     }
     else {
-        renglones.push({
-            listaPrecioArticuloId: a.id,
-            articuloId: a.articuloId,
-            codigo: a.codigo,
-            denominacion: a.denominacion,
-            precioNeto: a.precioVenta,
-            cantidad: 1
-        });
+        renglones.push({ listaPrecioArticulo: a, cantidad: 1 });
     }
     renderRenglones();
     actualizarContadorModal();
@@ -241,10 +234,8 @@ function actualizarTotales() {
     const iva = redondear(renglones.reduce((acc, r) => acc + ivaRenglon(r), 0));
     switch (tipoComprobanteActual) {
         case 1:
-            etiquetaIva.textContent = "IVA 21 % (discriminado)";
-            break;
         case 6:
-            etiquetaIva.textContent = "IVA 21 % (contenido)";
+            etiquetaIva.textContent = "IVA 21 % (discriminado)";
             break;
         case FACTURA_C:
             etiquetaIva.textContent = "IVA (Factura C: no se discrimina)";
@@ -276,7 +267,7 @@ function renderRenglones() {
         inCantidad.value = String(renglon.cantidad);
         const tdCantidad = document.createElement("td");
         tdCantidad.appendChild(inCantidad);
-        const tdPrecio = celda(formatoNumero.format(renglon.precioNeto));
+        const tdPrecio = celda(formatoNumero.format(renglon.listaPrecioArticulo.precioVenta));
         tdPrecio.classList.add("num");
         const tdSubtotal = celda(formatoNumero.format(subtotalSinIva(renglon)));
         tdSubtotal.classList.add("num");
@@ -299,7 +290,7 @@ function renderRenglones() {
         });
         const tdAccion = document.createElement("td");
         tdAccion.appendChild(btnQuitar);
-        tr.append(celda(`${renglon.codigo} - ${renglon.denominacion}`), tdCantidad, tdPrecio, tdSubtotal, tdFinal, tdAccion);
+        tr.append(celda(`${renglon.listaPrecioArticulo.codigo} - ${renglon.listaPrecioArticulo.denominacion}`), tdCantidad, tdPrecio, tdSubtotal, tdFinal, tdAccion);
         tbodyItems.appendChild(tr);
     });
     actualizarTotales();
@@ -309,18 +300,17 @@ async function repreciar(listaId) {
     if (renglones.length === 0)
         return;
     try {
-        const ids = Array.from(new Set(renglones.map((r) => r.articuloId)));
+        const ids = Array.from(new Set(renglones.map((r) => r.listaPrecioArticulo.articuloId)));
         const precios = await service.obtenerPrecios(listaId, ids);
         const porArticulo = new Map(precios.map((p) => [p.articuloId, p]));
         const sinPrecio = [];
         renglones = renglones.filter((r) => {
-            const p = porArticulo.get(r.articuloId);
+            const p = porArticulo.get(r.listaPrecioArticulo.articuloId);
             if (!p) {
-                sinPrecio.push(r.denominacion);
-                return false; // sin precio vigente en esa lista no se puede facturar
+                sinPrecio.push(r.listaPrecioArticulo.denominacion);
+                return false;
             }
-            r.listaPrecioArticuloId = p.id;
-            r.precioNeto = p.precioVenta;
+            r.listaPrecioArticulo = p; // el renglón pasa al ListaPrecioArticulo de la lista elegida
             return true;
         });
         renderRenglones();
@@ -427,13 +417,12 @@ async function abrirFormulario(factura) {
         if (factura.listaPrecioId)
             selListaPrecio.value = String(factura.listaPrecioId);
         renglones = factura.detalles.map((d) => ({
-            listaPrecioArticuloId: d.listaPrecioArticuloId,
-            articuloId: d.articuloId,
-            codigo: d.codigo,
-            denominacion: d.denominacion,
-            precioNeto: d.precioUnitario,
+            listaPrecioArticulo: d.listaPrecioArticulo,
             cantidad: d.cantidad
         }));
+        if (renglones.length > 0) {
+            selListaPrecio.value = String(renglones[0].listaPrecioArticulo.listaPrecioId);
+        }
     }
     else {
         clienteForm = null;
@@ -478,11 +467,10 @@ formFactura.addEventListener("submit", async (e) => {
         condicionIvaId: Number(selCondicionIva.value),
         puntoVentaId: Number(selPuntoVenta.value),
         tipoMonedaId: Number(selTipoMoneda.value),
-        listaPrecioId: Number(selListaPrecio.value),
         tipoComprobante: selTipoComprobante.value ? Number(selTipoComprobante.value) : null,
         observaciones: inObservaciones.value.trim(),
         detalles: renglones.map((r) => ({
-            listaPrecioArticuloId: r.listaPrecioArticuloId,
+            listaPrecioArticuloId: r.listaPrecioArticulo.id,
             cantidad: r.cantidad
         }))
     };
